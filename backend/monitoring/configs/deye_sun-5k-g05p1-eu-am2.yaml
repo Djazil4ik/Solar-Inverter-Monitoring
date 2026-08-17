@@ -1,0 +1,81 @@
+metadata:
+  manufacturer: Deye
+  model: SUN-5K-G05P1-EU-AM2
+  phase_count: 1
+  protocol: Solarman Modbus RTU
+
+register_blocks:
+  - start: 59
+    quantity: 3
+    function: holding
+  - start: 73
+    quantity: 4
+    function: holding
+  - start: 79
+    quantity: 2
+    function: holding
+  - start: 86
+    quantity: 2
+    function: holding
+  - start: 109
+    quantity: 4
+    function: holding
+
+ui:
+  pv_strings:
+    - pv2
+  panels:
+    battery: false
+    grid: true
+    load: false
+
+pv_strings:
+  pv2:
+    voltage_addr: 111
+    current_addr: 112
+    v_scale: 0.1
+    i_scale: 0.1
+
+registers:
+
+  # --- PV ---
+  daily_production:
+    address: 60
+    type: uint16
+    scale: 0.1
+
+  pv_total_power:
+    address: 86
+    type: uint16
+    scale: 0.1
+
+  # --- Grid ---
+  grid_voltage:
+    address: 73
+    type: uint16
+    scale: 0.1
+
+  grid_current:
+    address: 76
+    type: uint16
+    scale: 0.1
+
+  grid_frequency:
+    address: 79
+    type: uint16
+    scale: 0.01
+
+  grid_power:
+    address: 86
+    type: int16
+    scale: -0.1
+
+  daily_export:
+    address: 60
+    type: uint16
+    scale: 0.1
+
+database_mapping:
+  pv_total_power: pv_total_power
+  daily_production: daily_production
+  grid_power: grid_power

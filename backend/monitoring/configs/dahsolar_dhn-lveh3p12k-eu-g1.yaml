@@ -1,0 +1,217 @@
+metadata:
+  manufacturer: "DAH Solar"
+  model: "DHN-LVEH3P12K-EU-G1"
+  phase_count: 3
+  protocol: "EXPERIMENTAL: Solarman Modbus RTU"
+
+# ─────────────────────────────────────────────────────────────
+# Register blocks
+# ─────────────────────────────────────────────────────────────
+register_blocks:
+  - start: 230
+    quantity: 20   # 230..249
+    function: holding
+  - start: 250
+    quantity: 20   # 250..269
+    function: holding
+  - start: 270
+    quantity: 30   # 270..299
+    function: holding
+  - start: 300
+    quantity: 20   # 300..319
+    function: holding
+  - start: 320
+    quantity: 20   # 320..339
+    function: holding
+  - start: 340
+    quantity: 30   # 340..369
+    function: holding
+  - start: 370
+    quantity: 20   # 370..389
+    function: holding
+  - start: 480
+    quantity: 20   # 480..499
+    function: holding
+  - start: 500
+    quantity: 20   # 500..519
+    function: holding
+
+ui:
+  pv_strings: [pv1]
+  panels:
+    battery: true
+    grid: true
+    load: true
+
+pv_strings:
+  pv1:
+    voltage_addr: 284
+    current_addr: 285
+    v_scale: 0.1
+    i_scale: 0.01
+
+# ─────────────────────────────────────────────────────────────
+# Registers
+# ─────────────────────────────────────────────────────────────
+registers:
+
+  # --- Inverter ---
+  inverter_temp:
+    address: 368
+    type: uint16
+    scale: 0.1
+
+  # --- PV ---
+  pv1_voltage:
+    address: 284
+    type: uint16
+    scale: 0.1
+
+  pv1_current:
+    address: 285
+    type: uint16
+    scale: 0.01
+
+  pv1_power:
+    address: 288
+    type: uint16
+    scale: 1.0
+
+  # --- Battery ---
+  battery_voltage:
+    address: 275
+    type: uint16
+    scale: 0.01
+
+  battery_current:
+    address: 276
+    type: int16
+    scale: 0.1
+
+  battery_temp:
+    address: 277
+    type: uint16
+    scale: 0.1
+
+  battery_soc:
+    address: 281
+    type: uint16
+    scale: 1.0
+
+  # --- Grid: voltage ---
+  grid_l1_voltage:
+    address: 311
+    type: uint16
+    scale: 0.1
+
+  grid_l2_voltage:
+    address: 312
+    type: uint16
+    scale: 0.1
+
+  grid_l3_voltage:
+    address: 313
+    type: uint16
+    scale: 0.1
+
+  # --- Grid: power ---
+  grid_power_l1:
+    address: 335
+    type: int16
+    scale: 1.0
+
+  grid_power_l2:
+    address: 336
+    type: int16
+    scale: 1.0
+
+  grid_power_l3:
+    address: 337
+    type: int16
+    scale: 1.0
+
+  grid_frequency:
+    address: 363
+    type: uint16
+    scale: 0.01
+
+  # --- Load ---
+  load_power:
+    address: 369
+    type: int16
+    scale: -1.0
+
+  # --- Daily energy ---
+  daily_production:
+    address: 480
+    type: uint16
+    scale: 1.0
+
+  daily_import:
+    address: 485
+    type: uint16
+    scale: 1.0
+
+  daily_export:
+    address: 510
+    type: uint16
+    scale: 1.0
+
+  # --- Totals ---
+  total_energy_buy:
+    address: 488
+    type: uint16
+    scale: 1.0
+
+  total_consumption_energy:
+    address: 503
+    type: uint16
+    scale: 1.0
+
+# ─────────────────────────────────────────────────────────────
+# Derived / aggregated values
+# ─────────────────────────────────────────────────────────────
+pv_total_power_sources:
+  - address: 288
+    scale: 1.0
+
+grid_total_power_sources:
+  - address: 335
+    type: int16
+    scale: 1.0
+  - address: 336
+    type: int16
+    scale: 1.0
+  - address: 337
+    type: int16
+    scale: 1.0
+
+# ─────────────────────────────────────────────────────────────
+# Mapping into InverterData model fields
+# ─────────────────────────────────────────────────────────────
+database_mapping:
+  pv_total_power: pv_total_power
+  daily_production: daily_production
+  battery_soc: battery_soc
+  battery_power: battery_power
+  grid_power: grid_power
+  load_power: load_power
+
+# ─────────────────────────────────────────────────────────────
+# Metadata for UI display (labels/units/grouping)
+# ─────────────────────────────────────────────────────────────
+metrics:
+  grid_l1_voltage:
+    label: "L1 Voltage"
+    unit: "V"
+    group: "grid"
+
+  grid_l2_voltage:
+    label: "L2 Voltage"
+    unit: "V"
+    group: "grid"
+
+  grid_l3_voltage:
+    label: "L3 Voltage"
+    unit: "V"
+    group: "grid"

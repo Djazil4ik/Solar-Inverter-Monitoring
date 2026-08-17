@@ -1,0 +1,57 @@
+#monitoring/models.py
+from django.db import models
+from django.contrib.auth.models import User
+
+class Inverter(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    name = models.CharField(max_length=100)
+    serial_number = models.CharField(max_length=50, unique=True)
+    ip_address = models.GenericIPAddressField()
+    port = models.IntegerField(default=8899)
+    modbus_id = models.IntegerField(default=1)
+    config_name = models.CharField(max_length=50, default="default_config", help_text="Name of the YAML configuration file with register mappings (without .yaml extension)")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} [{self.config_name}] - {self.serial_number}"
+
+class InverterData(models.Model):
+    inverter = models.ForeignKey(Inverter, on_delete=models.CASCADE)
+    timestamp = models.DateTimeField(auto_now_add=True)
+    
+    # PV
+    pv_total_power = models.FloatField(default=0)  # W
+    daily_production = models.FloatField(default=0)  # kW·h
+    
+    # Battery
+    battery_soc = models.FloatField(default=0)  # %
+    battery_power = models.FloatField(default=0)  # W
+    
+    # Grid
+    grid_power = models.FloatField(default=0)  # W (negative = export)
+    
+    # Load
+    load_power = models.FloatField(default=0)  # W
+    raw_metrics = models.JSONField(default=dict, blank=True)
+    
+    class Meta:
+        ordering = ['-timestamp']
+        indexes = [
+            models.Index(fields=['inverter', '-timestamp']),
+        ]
+
+class EnergyStats(models.Model):
+    inverter = models.ForeignKey(Inverter, on_delete=models.CASCADE)
+    date = models.DateField()
+    
+    total_production = models.FloatField(default=0)  # kW·h
+    total_consumption = models.FloatField(default=0)  # kW·h
+    total_export = models.FloatField(default=0)  # kW·h
+    total_import = models.FloatField(default=0)  # kW·h
+    
+    revenue = models.DecimalField(max_digits=10, decimal_places=2, default=0) #type: ignore
+    
+    class Meta:
+        unique_together = ['inverter', 'date']
+        ordering = ['-date']

@@ -1,0 +1,115 @@
+metadata:
+  manufacturer: Deye
+  model: SUN-6K-SG05LP1-EU
+  phase_count: 1
+  protocol: Solarman Modbus RTU
+
+register_blocks:
+  - start: 59
+    quantity: 54   # 59..112
+    function: holding
+  - start: 150
+    quantity: 43   # 150..192
+    function: holding
+
+ui:
+  pv_strings:
+    - pv1
+    - pv2
+  panels:
+    battery: true
+    grid: true
+    load: true
+
+pv_strings:
+  pv1:
+    voltage_addr: 109
+    current_addr: 110
+    v_scale: 0.1
+    i_scale: 0.1
+
+  pv2:
+    voltage_addr: 111
+    current_addr: 112
+    v_scale: 0.1
+    i_scale: 0.1
+
+registers:
+
+  # --- PV ---
+  daily_production:
+    address: 60
+    type: uint16
+    scale: 0.1
+
+  # --- Battery ---
+  battery_voltage:
+    address: 183
+    type: uint16
+    scale: 0.01
+
+  battery_soc:
+    address: 184
+    type: uint16
+    scale: 1.0
+
+  battery_power:
+    address: 190
+    type: int16
+    scale: 1.0
+
+  battery_current:
+    address: 191
+    type: int16
+    scale: 0.01
+
+  # --- Grid ---
+  grid_voltage:
+    address: 150
+    type: uint16
+    scale: 0.1
+
+  grid_frequency:
+    address: 79
+    type: uint16
+    scale: 0.01
+
+  grid_power:
+    address: 169
+    type: int16
+    scale: 1.0
+
+  daily_import:
+    address: 76
+    type: uint16
+    scale: 0.1
+
+  daily_export:
+    address: 77
+    type: uint16
+    scale: 0.1
+
+  # --- Load ---
+  load_voltage:
+    address: 154
+    type: uint16
+    scale: 0.1
+
+  load_power:
+    address: 178
+    type: uint16
+    scale: 1.0
+
+pv_total_power_sources:
+  - address: 186
+    scale: 1.0
+  - address: 187
+    scale: 1.0
+
+database_mapping:
+  pv_total_power: pv_total_power
+  daily_production: daily_production
+  battery_soc: battery_soc
+  battery_power: battery_power
+  grid_power: grid_power
+  load_power: load_power

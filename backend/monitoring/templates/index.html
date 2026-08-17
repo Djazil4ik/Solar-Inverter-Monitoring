@@ -1,0 +1,30 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Deye Solar Monitor</title>
+    
+    <link rel="stylesheet" href="{% static 'dist/assets/index.css' %}">
+    
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow-x: hidden;
+        }
+        #root {
+            min-height: 100vh; /* Растягивает контейнер React на весь экран */
+            display: flex;
+            flex-direction: column;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="module" src="{% static 'dist/assets/index.js' %}"></script>
+</body>
+</html>
