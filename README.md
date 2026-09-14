@@ -8,9 +8,9 @@ Built for personal use across a small fleet of inverters (Deye and DAH Solar), w
 
 <p align="center"><b>Deye SUN-6K-SG05LP1-EU</b></p>
 <p align="center"><img src="screenshots/dashboard-1.png" width="800"></p>
+<p align="center"><b></b></p>
+<p align="center"><img src="screenshots/dashboard-2.png" width="800">DAH Solar DHN-LVEH3P12K-EU-G1</p>
 <p align="center"><b>Deye SUN-5K-G05P1-EU-AM2</b></p>
-<p align="center"><img src="screenshots/dashboard-2.png" width="800"></p>
-<p align="center"><b>DAH Solar DHN-LVEH3P12K-EU-G1</b></p>
 <p align="center"><img src="screenshots/dashboard-3.png" width="800"></p>
 
 ## Features
