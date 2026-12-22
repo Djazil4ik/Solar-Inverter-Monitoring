@@ -1,52 +1,55 @@
 import axios from 'axios';
 
-const api = axios.create({
-    baseURL: '/api', // Базовый URL для всех запросов
+const api = axios.create({ baseURL: '/api' });
+let pendingRefresh;
+
+export function refreshAccess(rejectedToken) {
+    const current = localStorage.getItem('access_token');
+    if (current && current !== rejectedToken) return Promise.resolve(current);
+    if (pendingRefresh) return pendingRefresh;
+    const refresh = localStorage.getItem('refresh_token');
+    const signOut = () => {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        window.location.replace('/login');
+    };
+    if (!refresh) {
+        signOut();
+        return Promise.reject(new Error('Missing refresh token'));
+    }
+    pendingRefresh = axios.post('/api/token/refresh/', { refresh }, { timeout: 10000 })
+        .then(({ data }) => {
+            if (localStorage.getItem('refresh_token') !== refresh) {
+                throw new Error('Session changed');
+            }
+            if (!data.access) throw new Error('Missing access token');
+            if (data.refresh) localStorage.setItem('refresh_token', data.refresh);
+            localStorage.setItem('access_token', data.access);
+            return data.access;
+        })
+        .catch(error => {
+            if ([400, 401, 403].includes(error.response?.status)
+                && localStorage.getItem('refresh_token') === refresh) signOut();
+            throw error;
+        })
+        .finally(() => { pendingRefresh = null; });
+    return pendingRefresh;
+}
+
+api.interceptors.request.use(config => {
+    const token = localStorage.getItem('access_token');
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
 });
 
-// Добавляем Access токен к каждому запросу
-api.interceptors.request.use((config) => {
-    const token = localStorage.getItem('access_token');
-    if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.response.use(response => response, async error => {
+    const request = error.config;
+    if (error.response?.status !== 401 || !request || request._retry || request.url === '/token/') {
+        throw error;
     }
-    return config;
-}, (error) => Promise.reject(error));
-
-// Обработка протухшего токена
-api.interceptors.response.use(
-    (response) => response,
-    async (error) => {
-        const originalRequest = error.config;
-
-        // Если получили 401 и это не повторная попытка
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            originalRequest._retry = true;
-            const refreshToken = localStorage.getItem('refresh_token');
-
-            if (refreshToken) {
-                try {
-                    // Пробуем обновить токен
-                    const res = await axios.post('/api/token/refresh/', {
-                        refresh: refreshToken
-                    });
-                    
-                    const newAccess = res.data.access;
-                    localStorage.setItem('access_token', newAccess);
-                    
-                    // Повторяем изначальный запрос
-                    originalRequest.headers.Authorization = `Bearer ${newAccess}`;
-                    return api(originalRequest);
-                } catch (refreshError) {
-                    // Если рефреш тоже сдох — выкидываем на логин
-                    localStorage.removeItem('access_token');
-                    localStorage.removeItem('refresh_token');
-                    window.location.href = '/login';
-                }
-            }
-        }
-        return Promise.reject(error);
-    }
-);
+    request._retry = true;
+    await refreshAccess(request.headers.Authorization?.slice(7));
+    return api(request);
+});
 
 export default api;

@@ -65,9 +65,10 @@ registers:
     type: uint16
     scale: 0.01
 
+  # Same unsigned magnitude as PV. Negative denotes export in the dashboard.
   grid_power:
     address: 86
-    type: int16
+    type: uint16
     scale: -0.1
 
   daily_export:

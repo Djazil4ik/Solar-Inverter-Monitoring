@@ -1,5 +1,6 @@
 #monitoring/models.py
 from django.db import models
+from django.utils import timezone
 from django.contrib.auth.models import User
 
 class Inverter(models.Model):
@@ -18,7 +19,7 @@ class Inverter(models.Model):
 
 class InverterData(models.Model):
     inverter = models.ForeignKey(Inverter, on_delete=models.CASCADE)
-    timestamp = models.DateTimeField(auto_now_add=True)
+    timestamp = models.DateTimeField(default=timezone.now, editable=False)
     
     # PV
     pv_total_power = models.FloatField(default=0)  # W
@@ -55,3 +56,21 @@ class EnergyStats(models.Model):
     class Meta:
         unique_together = ['inverter', 'date']
         ordering = ['-date']
+
+class DiagnosticEvent(models.Model):
+    # A recovery points to exactly one opening. An unpaired opening is active.
+    inverter = models.ForeignKey(Inverter, on_delete=models.CASCADE)
+    source = models.CharField(max_length=48)
+    bit = models.PositiveSmallIntegerField()
+    observed_at = models.DateTimeField()
+    opening = models.OneToOneField('self', null=True, blank=True, on_delete=models.CASCADE,
+                                   related_name='recovery')
+    telegram_sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-id']
+        indexes = [
+            models.Index(fields=['inverter', '-id'], name='diag_inverter_recent'),
+            models.Index(fields=['id'], condition=models.Q(telegram_sent_at__isnull=True),
+                         name='diag_telegram_pending'),
+        ]

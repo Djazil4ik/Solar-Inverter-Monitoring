@@ -1,0 +1,390 @@
+/* src/components/Dashboard.css
+ *
+ * Layout-only rules moved out of inline styles so media queries can override
+ * them. Desktop values below are identical to the original inline styles.
+ * No external fonts, CDNs or assets: works fully offline on a LAN.
+ */
+
+.dash {
+    --dash-gutter: 32px;
+    /* horizontal page padding */
+    --dash-gap: 24px;
+    /* gap between dashboard rows */
+    --dash-card-gap: 16px;
+    /* gap inside card grids */
+    --dash-chart-pad: 24px;
+    /* chart card padding */
+
+    min-height: 100vh;
+    min-height: 100dvh;
+    /* mobile browsers: URL bar aware */
+    background: #f8fafc;
+    font-family: 'Inter', system-ui, sans-serif;
+
+    /* Safety net for unexpectedly long strings. `clip` (unlike `hidden`)
+       does not create a scroll container, so the sticky header keeps working. */
+    overflow-x: clip;
+}
+
+/* Loading / waiting-for-data screens */
+.dash-state {
+    height: 100vh;
+    height: 100dvh;
+    padding: 16px;
+    text-align: center;
+}
+
+/* ── Header ───────────────────────────────────────────────────────────── */
+
+.dash-header {
+    background: #fff;
+    border-bottom: 1px solid #f1f5f9;
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: 16px;
+    padding-left: max(var(--dash-gutter), env(safe-area-inset-left));
+    padding-right: max(var(--dash-gutter), env(safe-area-inset-right));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.dash-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    /* allow the text block to shrink/wrap */
+}
+
+.dash-brand__icon {
+    flex: none;
+}
+
+.dash-brand__text {
+    min-width: 0;
+}
+
+.dash-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #1e293b;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+
+.dash-subtitle {
+    font-size: 11px;
+    color: #94a3b8;
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+}
+
+.dash-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-select-wrap {
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.dash-select {
+    width: 100%;
+    max-width: 100%;
+    font-size: 13px;
+    text-overflow: ellipsis;
+}
+
+.dash-status,
+.dash-logout {
+    flex: none;
+}
+
+/* ── Content rows ─────────────────────────────────────────────────────── */
+
+.dash-main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-top: 28px;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    padding-left: max(var(--dash-gutter), env(safe-area-inset-left));
+    padding-right: max(var(--dash-gutter), env(safe-area-inset-right));
+    display: flex;
+    flex-direction: column;
+    gap: var(--dash-gap);
+}
+
+.dash-grid {
+    display: grid;
+    gap: var(--dash-card-gap);
+}
+
+/* min(Npx, 100%) stops a track from ever being wider than the container,
+   which was the cause of overflow below ~340px with the old minmax(300px, 1fr). */
+.dash-grid--strings {
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+.dash-grid--stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+
+.dash-grid--panels {
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+
+.dash-grid--phases {
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+/* Grid items default to min-width:auto and can otherwise force the track wider. */
+.dash-grid>* {
+    min-width: 0;
+}
+
+/* ── Stat cards ───────────────────────────────────────────────────────── */
+
+.stat-card {
+    padding: 20px 22px;
+    min-width: 0;
+}
+
+.stat-card__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.stat-card__value {
+    font-size: 28px;
+    overflow-wrap: anywhere;
+}
+
+.stat-card__sub {
+    overflow-wrap: anywhere;
+}
+
+/* ── Chart cards ──────────────────────────────────────────────────────── */
+
+.dash-chart-card {
+    background: #fff;
+    border-radius: 16px;
+    padding: var(--dash-chart-pad) var(--dash-chart-pad) 16px;
+    border: 1px solid #f1f5f9;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+    min-width: 0;
+}
+
+.dash-chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    /* legend drops under the title instead of overflowing */
+    gap: 8px 16px;
+    margin-bottom: 20px;
+}
+
+.dash-chart-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.dash-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 12px;
+    min-width: 0;
+}
+
+.dash-legend__item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dash-legend__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+}
+
+.dash-chart-body {
+    width: 100%;
+    min-width: 0;
+}
+
+.dash-chart-body--power {
+    height: 280px;
+}
+
+.dash-chart-body--bars {
+    height: 220px;
+}
+
+/* ── Touch devices ────────────────────────────────────────────────────── */
+
+@media (pointer: coarse) {
+
+    .dash-logout,
+    .dash-select,
+    .dash-status {
+        min-height: 44px;
+        /* comfortable touch target */
+    }
+
+    /* iOS Safari zooms the page on focus when a form control is under 16px. */
+    .dash-select {
+        font-size: 16px;
+    }
+}
+
+/* ── Tablet and below ─────────────────────────────────────────────────── */
+
+@media (max-width: 1024px) {
+    .dash {
+        --dash-gutter: 24px;
+    }
+}
+
+/* ── Phones (portrait, and most landscape) ────────────────────────────── */
+
+@media (max-width: 640px) {
+    .dash {
+        --dash-gutter: 16px;
+        --dash-gap: 16px;
+        --dash-card-gap: 12px;
+        --dash-chart-pad: 16px;
+    }
+
+    /* Three header rows are too tall to keep pinned on a phone. */
+    .dash-header {
+        position: static;
+        padding-bottom: 12px;
+        gap: 10px;
+    }
+
+    .dash-brand {
+        width: 100%;
+        gap: 12px;
+    }
+
+    .dash-title {
+        font-size: 16px;
+    }
+
+    .dash-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    /* Inverter picker takes its own full-width row. */
+    .dash-select-wrap {
+        flex: 1 1 100%;
+    }
+
+    /* KPI cards: two per row so key telemetry fits above the fold. */
+    .dash-grid--stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stat-card {
+        padding: 14px;
+    }
+
+    .stat-card__value {
+        font-size: 24px;
+    }
+
+    .dash-chart-head {
+        margin-bottom: 12px;
+    }
+
+    .dash-chart-body--power {
+        height: 240px;
+    }
+
+    .dash-chart-body--bars {
+        height: 200px;
+    }
+}
+
+/* Very narrow phones (320–359px): single column KPI cards. */
+@media (max-width: 359px) {
+    .dash-grid--stats {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Short landscape phones: header must not eat the viewport height. */
+@media (max-height: 500px) and (orientation: landscape) {
+    .dash-header {
+        position: static;
+    }
+}
+
+.battery-readings {
+    margin: 14px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 13px;
+    color: #64748b;
+}
+.battery-readings > div, .equipment-details summary, .equipment-temperatures {
+    display: flex;
+    align-items: center;
+    gap: 8px 16px;
+}
+.battery-readings > div { justify-content: space-between; padding: 4px 0; }
+.battery-readings dd, .equipment-temperatures b {
+    margin: 0;
+    white-space: nowrap;
+    font-weight: 700;
+    color: #1e293b;
+}
+.equipment-details {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    font-size: 14px;
+    color: #334155;
+    font-variant-numeric: tabular-nums;
+}
+.equipment-details summary, .equipment-single { padding: 16px 20px; }
+.equipment-details summary { cursor: pointer; flex-wrap: wrap; font-weight: 600; }
+.equipment-details summary::after { content: '⌄'; }
+.equipment-details[open] summary::after { transform: rotate(180deg); }
+.equipment-temperatures { margin-left: auto; flex-wrap: wrap; font-size: 13px; color: #64748b; }
+.equipment-temperatures > span { white-space: nowrap; }
+.equipment-details table { width: 100%; border-collapse: collapse; }
+.equipment-details th, .equipment-details td {
+    padding: 10px 18px;
+    border-top: 1px solid #f1f5f9;
+    text-align: right;
+}
+.equipment-details th { color: #64748b; font-weight: 500; }
+.equipment-details th:first-child { text-align: left; }
+.equipment-details td { font-weight: 600; white-space: nowrap; }
+@media (max-width: 600px) {
+    .equipment-details summary, .equipment-single { padding: 14px; }
+    .equipment-details summary::after { margin-left: auto; }
+    .equipment-details summary .equipment-temperatures { order: 3; width: 100%; }
+    .equipment-details table { font-size: 12px; }
+    .equipment-details th, .equipment-details td { padding: 9px 5px; }
+    .equipment-details th:first-child { padding-left: 12px; }
+    .equipment-details td:last-child, .equipment-details th:last-child { padding-right: 12px; }
+}

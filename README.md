@@ -75,20 +75,22 @@ Register maps in this repo were reverse-engineered by hand against live hardware
 ### Configure
 
 ```bash
-cp backend/.env.example backend/.env   # fill in secrets, DB credentials, etc.
+cp -n backend/.env.example backend/.env   # preserve any existing configuration
 ```
+
+Set unique random values for `DJANGO_SECRET_KEY` and `DB_PASSWORD` in `backend/.env` before first use. Preserve the existing password for an initialized database.
 
 ### Run
 
 ```bash
-docker compose up --build
+docker compose --env-file backend/.env up --build
 ```
 
 This starts, in order:
 
 - `db` — TimescaleDB, on `localhost:5433`
 - `redis` — on `localhost:6379`
-- `backend` — runs migrations, then serves the API over Daphne (ASGI) on `localhost:8001`
+- `backend` — runs migrations, then serves the API over Daphne (ASGI) on `localhost:8000`
 - `poller` — runs `manage.py run_polling` in a loop, polling all active inverters
 - `frontend` — Vite dev server on `localhost:5173`, proxying `/api` and `/ws` to `backend`
 
@@ -99,16 +101,16 @@ Open `http://localhost:5173` for the dashboard.
 Create a superuser and register your inverters through the Django admin:
 
 ```bash
-docker compose exec backend python manage.py createsuperuser
+docker compose --env-file backend/.env exec backend python manage.py createsuperuser
 ```
 
-Then visit `http://localhost:8001/admin/` and add an `Inverter` entry per device (IP, port, Modbus ID, and `config_name` pointing at one of the YAML files in `backend/monitoring/configs/`).
+Then visit `http://localhost:8000/admin/` and add an `Inverter` entry per device (IP, port, Modbus ID, and `config_name` pointing at one of the YAML files in `backend/monitoring/configs/`).
 
 ### Logs
 
 ```bash
-docker compose logs -f backend
-docker compose logs -f poller
+docker compose --env-file backend/.env logs -f backend
+docker compose --env-file backend/.env logs -f poller
 ```
 
 ## API

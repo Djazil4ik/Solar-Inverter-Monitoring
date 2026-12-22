@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Inverter, InverterData, EnergyStats
+from .models import Inverter, InverterData
 
 class InverterSerializer(serializers.ModelSerializer):
     class Meta:
@@ -10,9 +10,4 @@ class InverterSerializer(serializers.ModelSerializer):
 class InverterDataSerializer(serializers.ModelSerializer):
     class Meta:
         model = InverterData
-        fields = '__all__'
-
-class EnergyStatsSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = EnergyStats
         fields = '__all__'

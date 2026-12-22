@@ -17,6 +17,12 @@ body,
   padding: 0;
 }
 
+html {
+  /* Stop iOS from inflating text after a portrait -> landscape rotation */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -26,12 +32,16 @@ body {
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
+  /* mobile browsers: excludes the collapsing URL bar */
   width: 100%;
 }
 
 /* Убираем стили по умолчанию для кнопок */
 button {
   font-family: inherit;
+  touch-action: manipulation;
+  /* no double-tap zoom delay on buttons */
 }
 
 /* Скроллбар стилизация (опционально) */

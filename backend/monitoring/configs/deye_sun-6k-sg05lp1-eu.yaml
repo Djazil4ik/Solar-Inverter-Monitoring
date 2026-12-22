@@ -35,6 +35,18 @@ pv_strings:
     i_scale: 0.1
 
 registers:
+  # Holding words in the existing 59..112 read. Bits are numbered from zero.
+  deye_flags_101: {address: 101, type: uint16, scale: 1, format: bitmask16}  # Warnings 0..15
+  deye_flags_102: {address: 102, type: uint16, scale: 1, format: bitmask16}  # Warnings 16..31
+  deye_flags_103: {address: 103, type: uint16, scale: 1, format: bitmask16}  # F01..F16
+  deye_flags_104: {address: 104, type: uint16, scale: 1, format: bitmask16}  # F17..F32
+  deye_flags_105: {address: 105, type: uint16, scale: 1, format: bitmask16}  # F33..F48
+  deye_flags_106: {address: 106, type: uint16, scale: 1, format: bitmask16}  # F49..F64
+
+  # Deye single-phase hybrid temperatures in tenths of a degree above -100 °C.
+  dc_temp:       {address: 90,  type: int16,  raw_offset: 1000, scale: 0.1}
+  inverter_temp: {address: 91,  type: int16,  raw_offset: 1000, scale: 0.1}
+  battery_temp:  {address: 182, type: uint16, raw_offset: 1000, scale: 0.1}
 
   # --- PV ---
   daily_production:
@@ -86,6 +98,11 @@ registers:
 
   daily_export:
     address: 77
+    type: uint16
+    scale: 0.1
+
+  total_consumption_energy:
+    address: 84
     type: uint16
     scale: 0.1
 

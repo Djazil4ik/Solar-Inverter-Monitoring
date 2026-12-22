@@ -19,84 +19,31 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    LineChart, Line, AreaChart, Area, BarChart, Bar,
-    XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
+    AreaChart, Area, BarChart, Bar,
+    XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import {
-    Sun, Battery, Zap, Activity, Wifi, WifiOff,
+    Sun, Battery, Zap, Activity,
     RefreshCw, LogOut, TrendingUp, TrendingDown, Minus,
     ChevronDown, AlertTriangle
 } from 'lucide-react';
 import api from '../services/api';
-
-// ─── WS base URL ──────────────────────────────────────────────────────────────
-
-const getWsBaseUrl = () => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.hostname; // Возьмет текущий IP/домен (не localhost)
-    const port = '8001'; // Порт твоего Django/Daphne/Uvicorn
-    return `${protocol}//${host}:${port}/ws`;
-};
-
-// const WS_BASE_URL = getWsBaseUrl();
-
-const isNgrok = window.location.host.includes('ngrok-free.app');
-const WS_BASE_URL = isNgrok
-    ? `wss://${window.location.host}/ws`
-    : getWsBaseUrl();
+import { subscribe } from '../services/telemetry';
+import './Dashboard.css';
+import Diagnostics from './Diagnostics';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Конвертирует плоский InverterData (REST) в вложенный формат (WS-совместимый) */
-function flatToNested(flat) {
-    if (!flat) return null;
+// 12h power chart: one point per minute, window is time-based (not "last N points"),
+// so it stays correct whatever the polling interval is.
+const HIST_HOURS = 12;
 
-    // REST: специфические метрики могут лежать в raw_metrics.
-    // WebSocket: flat уже является metrics.
-    const m = { ...(flat.raw_metrics || {}), ...flat };
-
-    return {
-        timestamp: m.timestamp,
-        solar: {
-            power: m.pv_total_power ?? 0,
-            dailyEnergy: m.daily_production ?? 0,
-            pv1: {
-                voltage: m.pv1_voltage ?? 0,
-                current: m.pv1_current ?? 0,
-                power: m.pv1_power ?? 0,
-            },
-            pv2: {
-                voltage: m.pv2_voltage ?? 0,
-                current: m.pv2_current ?? 0,
-                power: m.pv2_power ?? 0,
-            },
-        },
-        battery: {
-            soc: m.battery_soc ?? 0,
-            voltage: m.battery_voltage ?? 0,
-            current: m.battery_current ?? 0,
-            power: m.battery_power ?? 0,
-            status: m.battery_status ?? "idle",
-        },
-        grid: {
-            power: m.grid_power ?? 0,
-            voltage: m.grid_voltage ?? 0,
-            frequency: m.grid_frequency ?? 50,
-            dailyImport: m.daily_import ?? m.grid_daily_buy ?? 0,
-            dailyExport: m.daily_export ?? m.grid_daily_sell ?? 0,
-            status: (m.grid_voltage ?? 0) > 50 ? "connected" : "offline",
-        },
-        load: {
-            power: m.load_power ?? 0,
-            current: m.load_current ?? 0,
-        },
-    };
-}
 
 function flatToChartPoint(item) {
     const m = { ...(item.raw_metrics || {}), ...item };
 
     return {
+        ts: new Date(m.timestamp).getTime(),
         time: new Date(m.timestamp).toLocaleTimeString("ru-RU", {
             hour: "2-digit",
             minute: "2-digit",
@@ -125,6 +72,8 @@ function normalizeMetrics(input) {
 
     return {
         timestamp: m.timestamp,
+        inverterTemp: m.inverter_temp,
+        dcTemp: m.dc_temp,
         solar: {
             power: m.pv_total_power ?? 0,
             dailyEnergy: m.daily_production ?? 0,
@@ -133,6 +82,9 @@ function normalizeMetrics(input) {
         battery: {
             exists: "battery_soc" in m || "battery_voltage" in m,
             soc: m.battery_soc ?? 0,
+            soh: m.battery_soh,
+            temp: m.battery_temp,
+            recommended: m.battery_recommended_voltage,
             voltage: m.battery_voltage ?? 0,
             current: m.battery_current ?? 0,
             power: m.battery_power ?? 0,
@@ -146,24 +98,13 @@ function normalizeMetrics(input) {
             dailyImport: m.daily_import ?? 0,
             dailyExport: m.daily_export ?? 0,
 
-            phases: [
-                {
-                    name: "L1",
-                    voltage: m.grid_l1_voltage,
-                    power: m.grid_power_l1,
-                },
-                {
-                    name: "L2",
-                    voltage: m.grid_l2_voltage,
-                    power: m.grid_power_l2,
-                },
-                {
-                    name: "L3",
-                    voltage: m.grid_l3_voltage,
-                    power: m.grid_power_l3,
-                },
-            ].filter(phase => phase.voltage != null || phase.power != null),
-                },
+            phases: [1, 2, 3].map(n => ({
+                grid: m[`grid_l${n}_voltage`],
+                inverter: m[`inverter_l${n}_voltage`],
+                load: m[`load_l${n}_voltage`],
+                power: m[`grid_power_l${n}`],
+            })),
+        },
         load: {
             exists: "load_power" in m,
             power: m.load_power ?? 0,
@@ -193,6 +134,21 @@ function gridColor(power) {
     return '#94a3b8';
 }
 
+/** Subscribes to a CSS media query. Used only for Recharts props (axis width, margins). */
+function useMediaQuery(query) {
+    const [matches, setMatches] = useState(
+        () => typeof window !== 'undefined' && window.matchMedia(query).matches
+    );
+    useEffect(() => {
+        const mq = window.matchMedia(query);
+        const onChange = (e) => setMatches(e.matches);
+        setMatches(mq.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, [query]);
+    return matches;
+}
+
 // ─── Sub-components ────────────────────────────────────────────────────────────
 
 const PulsingDot = ({ color }) => (
@@ -204,8 +160,8 @@ const PulsingDot = ({ color }) => (
 );
 
 const StatCard = ({ icon: Icon, label, value, unit, color, sub, accent }) => (
-    <div style={{
-        background: '#fff', borderRadius: 16, padding: '20px 22px',
+    <div className="stat-card" style={{
+        background: '#fff', borderRadius: 16,
         border: '1px solid #f1f5f9',
         borderLeft: `4px solid ${accent || color}`,
         display: 'flex', flexDirection: 'column', gap: 4,
@@ -213,21 +169,21 @@ const StatCard = ({ icon: Icon, label, value, unit, color, sub, accent }) => (
     }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <div style={{
-                width: 32, height: 32, borderRadius: 8,
+                width: 32, height: 32, borderRadius: 8, flexShrink: 0,
                 background: `${color}18`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
                 <Icon size={16} color={color} />
             </div>
-            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', color: '#94a3b8', textTransform: 'uppercase' }}>
+            <span className="stat-card__label" style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.06em', color: '#94a3b8', textTransform: 'uppercase' }}>
                 {label}
             </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            <span style={{ fontSize: 28, fontWeight: 800, color: '#1e293b', letterSpacing: '-0.02em' }}>{value}</span>
+        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: 4 }}>
+            <span className="stat-card__value" style={{ fontWeight: 800, color: '#1e293b', letterSpacing: '-0.02em' }}>{value}</span>
             {unit && <span style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8' }}>{unit}</span>}
         </div>
-        {sub && <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>{sub}</div>}
+        {sub && <div className="stat-card__sub" style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>{sub}</div>}
     </div>
 );
 
@@ -258,7 +214,12 @@ const StringCard = ({ title, voltage, current, power, color }) => (
     </div>
 );
 
-const BatteryGauge = ({ soc, status, voltage, current, power }) => {
+const BatteryGauge = ({ soc, status, voltage, current, power, soh, temp, recommended }) => {
+    const readings = [
+        ['Состояние АКБ (SOH)', soh, '%', 0],
+        ['Температура АКБ', temp, '°C', 1],
+        ['Напряжение заряда по BMS', recommended, 'В', 1],
+    ].filter(([, value]) => Number.isFinite(value));
     const color = battColor(status);
     const BattIcon = battIcon(status);
     return (
@@ -267,7 +228,7 @@ const BatteryGauge = ({ soc, status, voltage, current, power }) => {
             border: '1px solid #f1f5f9',
             boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
         }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <div style={{ width: 32, height: 32, borderRadius: 8, background: `${color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Battery size={16} color={color} />
@@ -307,6 +268,13 @@ const BatteryGauge = ({ soc, status, voltage, current, power }) => {
                     </div>
                 ))}
             </div>
+            {readings.length > 0 && (
+                <dl className="battery-readings">
+                    {readings.map(([label, value, unit, digits]) => (
+                        <div key={label}><dt>{label}</dt><dd>{fmt(value, digits)} {unit}</dd></div>
+                    ))}
+                </dl>
+            )}
         </div>
     );
 };
@@ -321,7 +289,7 @@ const GridCard = ({ power, voltage, frequency, dailyImport, dailyExport, status 
             border: '1px solid #f1f5f9',
             boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
         }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <div style={{ width: 32, height: 32, borderRadius: 8, background: `${color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Zap size={16} color={color} />
@@ -357,46 +325,54 @@ const GridCard = ({ power, voltage, frequency, dailyImport, dailyExport, status 
     );
 };
 
-const PhaseCard = ({ name, voltage, power }) => (
-    <div style={{
-        background: "#fff",
-        borderRadius: 14,
-        padding: "16px 18px",
-        border: "1px solid #f1f5f9",
-    }}>
-        <div style={{
-            fontSize: 12,
-            fontWeight: 700,
-            color: "#64748b",
-            marginBottom: 12,
-        }}>
-            Фаза {name}
-        </div>
+const EquipmentDetails = ({ data }) => {
+    const temperatures = [
+        ['Инвертор', data.inverterTemp], ['DC', data.dcTemp],
+    ].filter(([, value]) => Number.isFinite(value));
+    const phases = data.grid.phases;
+    const rows = [
+        ['Сеть, В', 'grid', 1], ['Инвертор, В', 'inverter', 1],
+        ['Нагрузка, В', 'load', 1], ['Мощность сети, Вт', 'power', 0],
+    ].filter(([, key]) => phases.some(phase => Number.isFinite(phase[key])));
+    if (!temperatures.length && !rows.length) return null;
 
-        <div style={{ display: "flex", gap: 24 }}>
-            <div>
-                <div style={{ fontSize: 20, fontWeight: 800 }}>
-                    {voltage == null ? "—" : voltage.toFixed(1)}
-                </div>
-                <div style={{ fontSize: 11, color: "#94a3b8" }}>Вольт</div>
-            </div>
+    const values = (
+        <span className="equipment-temperatures">
+            {temperatures.map(([label, value]) => (
+                <span key={label}>{label} <b>{fmt(value)} °C</b></span>
+            ))}
+        </span>
+    );
+    if (!rows.length) return <div className="equipment-details equipment-single">{values}</div>;
 
-            <div>
-                <div style={{ fontSize: 20, fontWeight: 800 }}>
-                    {power == null ? "—" : Math.round(power)}
-                </div>
-                <div style={{ fontSize: 11, color: "#94a3b8" }}>Вт</div>
-            </div>
-        </div>
-    </div>
-);
+    return (
+        <details className="equipment-details">
+            <summary>
+                <span>Показания по фазам</span>
+                {values}
+            </summary>
+            <table aria-label="Показания по фазам">
+                    <thead><tr><th scope="col">Параметр</th>
+                        {phases.map((_, i) => <th scope="col" key={i}>L{i + 1}</th>)}
+                    </tr></thead>
+                    <tbody>{rows.map(([label, key, digits]) => (
+                        <tr key={key}>
+                            <th scope="row">{label}</th>
+                            {phases.map((phase, i) => <td key={i}>{fmt(phase[key], digits)}</td>)}
+                        </tr>
+                    ))}</tbody>
+            </table>
+        </details>
+    );
+};
 
 const CustomTooltip = ({ active, payload, label }) => {
     if (!active || !payload?.length) return null;
     return (
         <div style={{
             background: '#fff', border: '1px solid #f1f5f9', borderRadius: 10,
-            padding: '10px 14px', fontSize: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.08)'
+            padding: '10px 14px', fontSize: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
+            maxWidth: 'min(260px, 80vw)', overflowWrap: 'anywhere'
         }}>
             <div style={{ fontWeight: 700, color: '#64748b', marginBottom: 6 }}>{label}</div>
             {payload.map((p, i) => (
@@ -422,7 +398,43 @@ const Dashboard = () => {
     const [wsStatus, setWsStatus]             = useState('disconnected');
     const [loading, setLoading]               = useState(true);
     const [lastUpdate, setLastUpdate]         = useState(null);
-    const wsRef = useRef(null);
+
+
+    const [pending, setPending] = useState(true);
+    const [revision, setRevision] = useState(null);
+    const [hasDiagnostics, setHasDiagnostics] = useState(false);
+    const [fresh, setFresh] = useState(false);
+    const latestTime = useRef(0);
+    const expiry = useRef(null);
+    const live = fresh && wsStatus === 'connected';
+    const streamLost = ['error', 'disconnected'].includes(wsStatus);
+
+    const acceptReading = useCallback((sample, online, ttl) => {
+        const ts = Date.parse(sample.timestamp);
+        if (!Number.isFinite(ts) || ts <= latestTime.current) return;
+        latestTime.current = ts;
+        setPending(false);
+        const metrics = sample.raw_metrics ?? sample;
+        setHasDiagnostics('battery_fault_flags' in metrics || 'battery_alarm_flags' in metrics
+            || Object.keys(metrics).some(key => /^deye_flags_10[1-6]$/.test(key)));
+        setRt(normalizeMetrics(sample));
+        setLastUpdate(new Date(ts));
+        clearTimeout(expiry.current);
+        const remaining = Math.min(ttl * 1000, ts + ttl * 1000 - Date.now());
+        setFresh(online && remaining > 0);
+        if (online && remaining > 0) {
+            expiry.current = setTimeout(() => setFresh(false), remaining);
+        }
+    }, []);
+
+    // Chart props that CSS can't control (Recharts takes numbers, not stylesheets)
+    const isNarrow    = useMediaQuery('(max-width: 640px)');
+    const axisTick    = { fontSize: isNarrow ? 10 : 11, fill: '#94a3b8' };
+    const yAxisWidth  = isNarrow ? 44 : 60; // 60 is the Recharts default
+    const chartMargin = isNarrow
+        ? { top: 4, right: 4, bottom: 0, left: 0 }
+        : { top: 4, right: 8, bottom: 0, left: -16 };
+    const xTickGap    = isNarrow ? 28 : 5;  // 5 is the Recharts default
 
     // ── Fetch inverters ──────────────────────────────────────────────────────
     useEffect(() => {
@@ -438,86 +450,55 @@ const Dashboard = () => {
     // ── On inverter change: fetch REST + connect WS ──────────────────────────
     useEffect(() => {
         if (!selected) return;
-        fetchAll(selected.id);
-        connectWS(selected.id);
-        return () => wsRef.current?.close();
-    }, [selected]);
+        const id = selected.id;
+        let active = true;
+        latestTime.current = 0;
+        setPending(true);
+        setFresh(false);
+        setWsStatus('connecting');
+        setLastUpdate(null);
+        setRt(null);
+        setRevision(null);
+        setHasDiagnostics(false);
+        setHistData([]);
+        setStatsData([]);
 
-    const fetchAll = async (id) => {
-        try {
-            const [rtRes, histRes, statsRes] = await Promise.all([
-                api.get(`/inverters/${id}/realtime/`),
-                api.get(`/inverters/${id}/history/?hours=12`),
-                api.get(`/inverters/${id}/stats/?days=7`),
-            ]);
-
-            // /realtime/ → плоский, конвертируем в вложенный
-            setRt(flatToNested(rtRes.data));
-
-            // /history/ → массив плоских, конвертируем для графика
-            setHistData(histRes.data.map(flatToChartPoint));
-
-            // /stats/ → EnergyStats как есть
-            setStatsData(statsRes.data.reverse()); // хронологически
-
-            setRt(normalizeMetrics(rtRes.data));
-        } catch (e) {
-            console.error('fetchAll error:', e);
-        }
-    };
-
-
-    const connectWS = useCallback((id) => {
-        
-        if (wsRef.current) wsRef.current.close();
-        const ws = new WebSocket(`${WS_BASE_URL}/inverter/${id}/`);
-        wsRef.current = ws;
-
-        ws.onopen  = () => setWsStatus('connected');
-        ws.onerror = () => setWsStatus('error');
-        ws.onclose = () => setWsStatus('disconnected');
-
-        ws.onmessage = (event) => {
-            try {
-                const raw = JSON.parse(event.data);
-
-                // Сначала извлекаем метрики.
-                const metrics =
-                    raw.data?.metrics ??
-                    raw.metrics ??
-                    raw.data ??
-                    raw;
-
-                // Затем добавляем timestamp верхнего уровня WS-сообщения.
-                const data = normalizeMetrics({
-                    ...metrics,
-                    timestamp: raw.data?.timestamp ?? metrics.timestamp,
-                });
-
-                if (!data) return;
-
-                setRt(data);
-                setLastUpdate(new Date(data.timestamp || Date.now()));
-
-                setHistData(prev => {
-                    const point = {
-                        time: new Date(data.timestamp || Date.now()).toLocaleTimeString(
-                            "ru-RU",
-                            { hour: "2-digit", minute: "2-digit" }
-                        ),
-                        solar: data.solar.power ?? 0,
-                        battery: data.battery.soc ?? 0,
-                        load: data.load.power ?? 0,
-                        grid: data.grid.power ?? 0,
-                    };
-
-                    return [...prev, point].slice(-144);
-                });
-            } catch (error) {
-                console.error("WS parse error:", error);
+        const addMinutes = rows => setHistData(prev => {
+            const points = new Map(prev.map(point => [point.ts, point]));
+            for (const row of rows) {
+                const point = flatToChartPoint(row);
+                points.set(point.ts, point);
             }
+            const cutoff = Date.now() - HIST_HOURS * 3600 * 1000;
+            return [...points.values()].filter(point => point.ts >= cutoff)
+                .sort((a, b) => a.ts - b.ts);
+        });
+
+        api.get(`/inverters/${id}/realtime/`).then(({ data }) => {
+            if (active) acceptReading(data, data.online, data.ttl);
+        }).catch(console.error).finally(() => { if (active) setPending(false); });
+        const syncHistory = () => {
+            api.get(`/inverters/${id}/history/?hours=${HIST_HOURS}`).then(({ data }) => {
+                if (active) addMinutes(data);
+            }).catch(console.error);
+            api.get(`/inverters/${id}/stats/?days=7`).then(({ data }) => {
+                if (active) setStatsData(data.reverse());
+            }).catch(console.error);
         };
-    }, []);
+        syncHistory();
+        const unsubscribe = subscribe(id, data => {
+            if (data.diagnostic_revision != null) setRevision(data.diagnostic_revision);
+            if (data.minute) addMinutes([data.minute]);
+            else if (data.metrics) {
+                acceptReading({ ...data.metrics, timestamp: data.timestamp }, true, data.ttl);
+            }
+        }, setWsStatus, syncHistory);
+        return () => {
+            active = false;
+            clearTimeout(expiry.current);
+            unsubscribe();
+        };
+    }, [selected, acceptReading]);
 
     const handleLogout = () => {
         localStorage.removeItem('access_token');
@@ -526,8 +507,8 @@ const Dashboard = () => {
     };
 
     // ── Loading ──────────────────────────────────────────────────────────────
-    if (loading) return (
-        <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
+    if (loading || (selected && pending)) return (
+        <div className="dash-state" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc' }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
                 <RefreshCw size={40} color="#6366f1" style={{ animation: 'spin 1s linear infinite' }} />
                 <span style={{ color: '#94a3b8', fontSize: 14 }}>Загрузка...</span>
@@ -535,18 +516,29 @@ const Dashboard = () => {
         </div>
     );
 
+    const diagnostics = selected && (
+        <Diagnostics key={selected.id} id={selected.id} revision={revision}
+            fresh={fresh && hasDiagnostics} supported={hasDiagnostics} />
+    );
+
     if (!rt) return (
-        <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', flexDirection: 'column', gap: 12 }}>
+        <div className="dash-state" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', flexDirection: 'column', gap: 12 }}>
+            {inverters.length > 1 && (
+                <select value={selected?.id} onChange={e => setSelected(inverters.find(i => i.id === +e.target.value))}>
+                    {inverters.map(inv => <option key={inv.id} value={inv.id}>{inv.name}</option>)}
+                </select>
+            )}
+            {diagnostics}
             <AlertTriangle size={36} color="#f59e0b" />
-            <span style={{ color: '#64748b', fontSize: 15 }}>Ожидание данных от инвертора...</span>
-            <span style={{ color: '#94a3b8', fontSize: 12 }}>Убедитесь, что Celery запущен и инвертор активен</span>
+            <span style={{ color: '#64748b', fontSize: 15 }}>{selected ? 'OFFLINE · Нет показаний' : 'Нет доступных инверторов'}</span>
+            <span style={{ color: '#94a3b8', fontSize: 12 }}>Проверьте, активен ли инвертор и запущен ли сервис опроса</span>
         </div>
     );
 
     const { solar, battery, grid, load } = rt;
 
     return (
-        <div style={{ minHeight: '100vh', background: '#f8fafc', fontFamily: "'Inter', system-ui, sans-serif" }}>
+        <div className="dash">
             <style>{`
                 @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
                 @keyframes spin  { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
@@ -554,37 +546,33 @@ const Dashboard = () => {
             `}</style>
 
             {/* ── Header ── */}
-            <header style={{
-                background: '#fff', borderBottom: '1px solid #f1f5f9',
-                padding: '16px 32px', display: 'flex', alignItems: 'center',
-                justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
-                position: 'sticky', top: 0, zIndex: 10
-            }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-                    <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #f59e0b, #f97316)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <header className="dash-header">
+                <div className="dash-brand">
+                    <div className="dash-brand__icon" style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #f59e0b, #f97316)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Sun size={18} color="#fff" />
                     </div>
-                    <div>
-                        <h1 style={{ fontSize: 18, fontWeight: 800, color: '#1e293b', letterSpacing: '-0.02em' }}>
+                    <div className="dash-brand__text">
+                        <h1 className="dash-title">
                             {selected?.name || 'Solar Monitor'}
                         </h1>
-                        <p style={{ fontSize: 11, color: '#94a3b8', letterSpacing: '0.02em' }}>
+                        <p className="dash-subtitle">
                             S/N: {selected?.serial_number}
                             {lastUpdate && ` · Обновлено ${lastUpdate.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
                         </p>
                     </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div className="dash-actions">
                     {/* Inverter select */}
                     {inverters.length > 1 && (
-                        <div style={{ position: 'relative' }}>
+                        <div className="dash-select-wrap">
                             <select
+                                className="dash-select"
                                 value={selected?.id || ''}
                                 onChange={e => setSelected(inverters.find(i => i.id === +e.target.value))}
                                 style={{
                                     appearance: 'none', background: '#f8fafc', border: '1px solid #e2e8f0',
-                                    borderRadius: 8, padding: '8px 32px 8px 12px', fontSize: 13,
+                                    borderRadius: 8, padding: '8px 32px 8px 12px',
                                     fontWeight: 600, color: '#374151', cursor: 'pointer', outline: 'none'
                                 }}
                             >
@@ -595,18 +583,19 @@ const Dashboard = () => {
                     )}
 
                     {/* WS status */}
-                    <div style={{
+                    <div className="dash-status" style={{
                         display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px',
                         borderRadius: 99, fontSize: 11, fontWeight: 700, letterSpacing: '0.05em',
-                        background: wsStatus === 'connected' ? '#ecfdf5' : '#fef2f2',
-                        color:      wsStatus === 'connected' ? '#059669'  : '#dc2626',
+                        background: live ? '#ecfdf5' : '#fef2f2',
+                        color:      live ? '#059669'  : '#dc2626',
                     }}>
-                        <PulsingDot color={wsStatus === 'connected' ? '#10b981' : '#ef4444'} />
-                        {wsStatus === 'connected' ? 'LIVE' : 'OFFLINE'}
+                        <PulsingDot color={live ? '#10b981' : '#ef4444'} />
+                        {live ? 'LIVE' : wsStatus === 'forbidden' ? 'НЕТ ДОСТУПА' : streamLost ? 'НЕТ СВЯЗИ' : fresh ? 'СИНХРОНИЗАЦИЯ' : 'OFFLINE'}
                     </div>
 
                     {/* Logout */}
                     <button
+                        className="dash-logout"
                         onClick={handleLogout}
                         style={{
                             display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px',
@@ -624,14 +613,11 @@ const Dashboard = () => {
             </header>
 
             {/* ── Content ── */}
-            <main style={{ maxWidth: 1280, margin: '0 auto', padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 24 }}>
+            <main className="dash-main">
+                {diagnostics}
 
                 {/* Row 1: PV Strings */}
-                <div style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-                    gap: 16,
-                }}>
+                <div className="dash-grid dash-grid--strings">
                     {Object.entries(solar.strings).map(([id, values], index) => (
                         <StringCard
                             key={id}
@@ -645,7 +631,7 @@ const Dashboard = () => {
                 </div>
 
                 {/* Row 2: Main stat cards */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
+                <div className="dash-grid dash-grid--stats">
                     <StatCard
                         icon={Sun}
                         label="Солнце сейчас"
@@ -681,15 +667,9 @@ const Dashboard = () => {
                 </div>
 
                 {/* Row 3: Battery + Grid */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
+                <div className="dash-grid dash-grid--panels">
                     {battery.exists && (
-                        <BatteryGauge
-                            soc={battery.soc}
-                            status={battery.status}
-                            voltage={battery.voltage}
-                            current={battery.current}
-                            power={battery.power}
-                        />
+                        <BatteryGauge {...battery} />
                     )}
 
                     {grid.exists && (
@@ -702,43 +682,31 @@ const Dashboard = () => {
                         />
                     )}
 
-                    {grid.phases?.length > 0 && (
-                        <div style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                            gap: 16,
-                        }}>
-                            {grid.phases.map(phase => (
-                                <PhaseCard key={phase.name} {...phase} />
-                            ))}
-                        </div>
-                    )}
                 </div>
 
+                <EquipmentDetails data={rt} />
+
                 {/* Row 4: Power chart (12h) */}
-                <div style={{
-                    background: '#fff', borderRadius: 16, padding: '24px 24px 16px',
-                    border: '1px solid #f1f5f9', boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
-                }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                        <h2 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>График мощности (12 часов)</h2>
-                        <div style={{ display: 'flex', gap: 16, fontSize: 12 }}>
+                <div className="dash-chart-card">
+                    <div className="dash-chart-head">
+                        <h2 className="dash-chart-title">График мощности (12 часов)</h2>
+                        <div className="dash-legend">
                             {[
                                 { color: '#f59e0b', label: 'Солнце' },
                                 { color: '#6366f1', label: 'Нагрузка' },
                                 { color: '#ef4444', label: 'Сеть' },
                             ].map(({ color, label }) => (
-                                <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <div style={{ width: 10, height: 10, borderRadius: 2, background: color }} />
+                                <div key={label} className="dash-legend__item">
+                                    <div className="dash-legend__swatch" style={{ background: color }} />
                                     <span style={{ color: '#64748b', fontWeight: 500 }}>{label}</span>
                                 </div>
                             ))}
                         </div>
                     </div>
-                    <div style={{ height: 280 }}>
+                    <div className="dash-chart-body dash-chart-body--power">
                         {histData.length > 0 ? (
                             <ResponsiveContainer width="100%" height="100%">
-                                <AreaChart data={histData} margin={{ top: 4, right: 8, bottom: 0, left: -16 }}>
+                                <AreaChart data={histData} margin={chartMargin}>
                                     <defs>
                                         {[
                                             { id: 'solar', color: '#f59e0b' },
@@ -752,8 +720,8 @@ const Dashboard = () => {
                                         ))}
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                    <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                                    <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} unit=" Вт" />
+                                    <XAxis dataKey="time" tick={axisTick} axisLine={false} tickLine={false} minTickGap={xTickGap} />
+                                    <YAxis tick={axisTick} axisLine={false} tickLine={false} unit=" Вт" width={yAxisWidth} />
                                     <Tooltip content={<CustomTooltip />} />
                                     <Area type="monotone" dataKey="solar" stroke="#f59e0b" strokeWidth={2} fill="url(#grad-solar)" name="Солнце" dot={false} />
                                     <Area type="monotone" dataKey="load"  stroke="#6366f1" strokeWidth={2} fill="url(#grad-load)"  name="Нагрузка" dot={false} />
@@ -771,27 +739,24 @@ const Dashboard = () => {
 
                 {/* Row 5: 7-day energy stats */}
                 {statsData.length > 0 && (
-                    <div style={{
-                        background: '#fff', borderRadius: 16, padding: '24px 24px 16px',
-                        border: '1px solid #f1f5f9', boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                            <h2 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b' }}>Энергия за 7 дней</h2>
-                            <div style={{ display: 'flex', gap: 16, fontSize: 12 }}>
+                    <div className="dash-chart-card">
+                        <div className="dash-chart-head">
+                            <h2 className="dash-chart-title">Энергия за 7 дней</h2>
+                            <div className="dash-legend">
                                 {[
                                     { color: '#f59e0b', label: 'Выработка' },
                                     { color: '#6366f1', label: 'Потребление' },
                                     { color: '#10b981', label: 'Экспорт' },
                                     { color: '#ef4444', label: 'Импорт' },
                                 ].map(({ color, label }) => (
-                                    <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <div style={{ width: 10, height: 10, borderRadius: 2, background: color }} />
+                                    <div key={label} className="dash-legend__item">
+                                        <div className="dash-legend__swatch" style={{ background: color }} />
                                         <span style={{ color: '#64748b', fontWeight: 500 }}>{label}</span>
                                     </div>
                                 ))}
                             </div>
                         </div>
-                        <div style={{ height: 220 }}>
+                        <div className="dash-chart-body dash-chart-body--bars">
                             <ResponsiveContainer width="100%" height="100%">
                                 <BarChart
                                     data={statsData.map(s => ({
@@ -801,12 +766,12 @@ const Dashboard = () => {
                                         exp:     +(s.total_export       ?? 0).toFixed(1),
                                         imp:     +(s.total_import       ?? 0).toFixed(1),
                                     }))}
-                                    margin={{ top: 4, right: 8, bottom: 0, left: -16 }}
+                                    margin={chartMargin}
                                     barGap={2}
                                 >
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                                    <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} unit=" кВт" />
+                                    <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} minTickGap={xTickGap} />
+                                    <YAxis tick={axisTick} axisLine={false} tickLine={false} unit=" кВт" width={yAxisWidth} />
                                     <Tooltip content={<CustomTooltip />} />
                                     <Bar dataKey="prod" name="Выработка"   fill="#f59e0b" radius={[4,4,0,0]} maxBarSize={28} />
                                     <Bar dataKey="cons" name="Потребление" fill="#6366f1" radius={[4,4,0,0]} maxBarSize={28} />

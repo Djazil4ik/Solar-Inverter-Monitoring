@@ -8,7 +8,6 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings') # провер�
 django.setup()
 
 # 2. Импортируем остальное ПОСЛЕ django.setup()
-from channels.auth import AuthMiddlewareStack
 from channels.routing import ProtocolTypeRouter, URLRouter
 import monitoring.routing 
 

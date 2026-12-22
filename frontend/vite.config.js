@@ -7,11 +7,11 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": {
-        target: "http://backend:8001",
+        target: "http://backend:8000",
         changeOrigin: true,
       },
       "/ws": {
-        target: "ws://backend:8001",
+        target: "ws://backend:8000",
         ws: true,
         changeOrigin: true,
       },
