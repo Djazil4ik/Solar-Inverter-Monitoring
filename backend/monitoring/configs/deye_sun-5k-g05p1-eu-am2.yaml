@@ -4,22 +4,14 @@ metadata:
   phase_count: 1
   protocol: Solarman Modbus RTU
 
+# Adapted from davidrapan/ha-solarman deye_string.yaml (G0*).
+# Verified holding range on SUN-5K-G05P1-EU-AM2. Only MPPT2 is wired.
+# MAIN 8556-0116, protocol V0.2.0.5. State 2 matched SOLARMAN Grid connected.
+# 200..202 match SOLARMAN feed-in on this no-load site (205..207 read zero).
+# This is a site-specific interpretation, not an independent meter reading.
 register_blocks:
-  - start: 59
-    quantity: 3
-    function: holding
-  - start: 73
-    quantity: 4
-    function: holding
-  - start: 79
-    quantity: 2
-    function: holding
-  - start: 86
-    quantity: 2
-    function: holding
-  - start: 109
-    quantity: 4
-    function: holding
+  - {start: 59, quantity: 54, function: holding}
+  - {start: 200, quantity: 3, function: holding}
 
 ui:
   pv_strings:
@@ -37,44 +29,30 @@ pv_strings:
     i_scale: 0.1
 
 registers:
+  inverter_state: {address: 59, type: uint16}
+  daily_production: {address: 60, type: uint16, scale: 0.1}
+  total_production: {address: 63, type: uint32_lsw_first, scale: 0.1}
+  grid_voltage: {address: 73, type: uint16, scale: 0.1}
+  grid_current: {address: 76, type: uint16, scale: 0.1}
+  grid_frequency: {address: 79, type: uint16, scale: 0.01}
+  ac_output_power: {address: 80, type: uint32_lsw_first, scale: 0.1}
+  dc_input_power: {address: 82, type: uint32_lsw_first, scale: 0.1}
+  apparent_power: {address: 84, type: uint32_lsw_first, scale: 0.1}
+  # Dashboard generation uses active output, separate from PV2 voltage x current.
+  pv_total_power: {address: 86, type: uint32_lsw_first, scale: 0.1}
+  # No local load or verified export meter. Estimate export from generation.
+  grid_power: {address: 86, type: uint32_lsw_first, scale: -0.1}
+  daily_export: {address: 200, type: uint16, scale: 0.01}
+  total_export: {address: 201, type: uint32_lsw_first, scale: 0.1}
+  # SOLARMAN DC-AC temperature. Zero means unavailable on this unit.
+  inverter_temp: {address: 90, invalid_values: [0], type: int16, raw_offset: 1000, scale: 0.1}
 
-  # --- PV ---
-  daily_production:
-    address: 60
-    type: uint16
-    scale: 0.1
-
-  pv_total_power:
-    address: 86
-    type: uint16
-    scale: 0.1
-
-  # --- Grid ---
-  grid_voltage:
-    address: 73
-    type: uint16
-    scale: 0.1
-
-  grid_current:
-    address: 76
-    type: uint16
-    scale: 0.1
-
-  grid_frequency:
-    address: 79
-    type: uint16
-    scale: 0.01
-
-  # Same unsigned magnitude as PV. Negative denotes export in the dashboard.
-  grid_power:
-    address: 86
-    type: uint16
-    scale: -0.1
-
-  daily_export:
-    address: 60
-    type: uint16
-    scale: 0.1
+  deye_flags_101: {address: 101, format: bitmask16}
+  deye_flags_102: {address: 102, format: bitmask16}
+  deye_flags_103: {address: 103, format: bitmask16}
+  deye_flags_104: {address: 104, format: bitmask16}
+  deye_flags_105: {address: 105, format: bitmask16}
+  deye_flags_106: {address: 106, format: bitmask16}
 
 database_mapping:
   pv_total_power: pv_total_power

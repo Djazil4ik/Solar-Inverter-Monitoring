@@ -35,7 +35,7 @@ class RegisterTests(TestCase):
                 for spec in [*cfg['registers'].values(), *cfg.get('pv_total_power_sources', []),
                              *cfg.get('grid_total_power_sources', [])]:
                     self.assertIn(spec['address'], covered)
-                    if spec.get('type') in ('int32', 'uint32'):
+                    if spec.get('type') in ('int32', 'uint32', 'uint32_lsw_first'):
                         self.assertIn(spec['address'] + 1, covered)
                 for string in cfg['pv_strings'].values():
                     self.assertIn(string['voltage_addr'], covered)
@@ -99,7 +99,7 @@ class RegisterTests(TestCase):
         self.assertEqual(data['pv_total_power'], 1)
         self.assertEqual(data['battery_power'], 0)
 
-    def test_diagnostics_only_on_deye6(self):
+    def test_diagnostics_on_both_deye_models(self):
         words = {101: 0, 102: 1, 103: 4096, 104: 2, 105: 0, 106: 32768}
         device = reader(DEYE6, words)
         data = device.read_all()
@@ -108,7 +108,36 @@ class RegisterTests(TestCase):
             self.assertEqual(data[f'deye_flags_{addr}'], value)
             self.assertIsInstance(data[f'deye_flags_{addr}'], int)
         self.assertNotIn('deye_flags_103', device.decode({}))
-        self.assertNotIn('deye_flags_103', reader(DEYE5, words).decode(words))
+        device = reader(DEYE5, words)
+        data = device.read_all()
+        self.assertEqual(device.connection.client.read_holding_registers.call_count, 2)
+        for addr, value in words.items():
+            self.assertEqual(data[f'deye_flags_{addr}'], value)
+        self.assertNotIn('deye_flags_103', device.decode({}))
+
+    def test_deye5_string_snapshot(self):
+        data = reader(DEYE5, {59: 2, 60: 7, 63: 46838, 64: 0, 80: 673, 82: 262,
+                              86: 664, 90: 1097, 111: 2314, 112: 1,
+                              200: 70, 201: 46838, 202: 0}).read_all()
+        self.assertEqual(data['inverter_state'], 2)
+        self.assertEqual(data['total_production'], 4683.8)
+        self.assertEqual(data['total_export'], 4683.8)
+        self.assertEqual(data['daily_export'], 0.7)
+        self.assertEqual(data['ac_output_power'], 67.3)
+        self.assertEqual(data['dc_input_power'], 26.2)
+        self.assertEqual(data['grid_power'], -66.4)
+        self.assertEqual(data['inverter_temp'], 9.7)
+        self.assertNotIn('load_power', data)
+        self.assertNotIn('dc_temp', data)
+
+    def test_deye5_export_is_independent_of_production(self):
+        data = reader(DEYE5, {59: 3, 60: 7, 63: 46838, 64: 1, 90: 0,
+                              200: 73, 201: 10, 202: 1}).read_all()
+        self.assertEqual(data['inverter_state'], 3)
+        self.assertEqual(data['daily_export'], 0.73)
+        self.assertEqual(data['total_export'], 6554.6)
+        self.assertEqual(data['total_production'], 11237.4)
+        self.assertNotIn('inverter_temp', data)
 
     def test_deye6_temperatures_with_raw_offset(self):
         device = reader(DEYE6, {90: 1407, 91: 1345, 182: 1180})

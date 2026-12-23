@@ -97,6 +97,9 @@ function normalizeMetrics(input) {
             frequency: m.grid_frequency ?? 50,
             dailyImport: m.daily_import ?? 0,
             dailyExport: m.daily_export ?? 0,
+            totalExport: m.total_export,
+            totalProduction: m.total_production,
+            state: m.inverter_state,
 
             phases: [1, 2, 3].map(n => ({
                 grid: m[`grid_l${n}_voltage`],
@@ -279,7 +282,9 @@ const BatteryGauge = ({ soc, status, voltage, current, power, soh, temp, recomme
     );
 };
 
-const GridCard = ({ power, voltage, frequency, dailyImport, dailyExport, status }) => {
+const deyeStates = ['Ожидание', 'Самотестирование', 'Подключён к сети', 'Предупреждение', 'Ошибка'];
+
+const GridCard = ({ power, voltage, dailyImport, dailyExport, totalExport, totalProduction, state, live }) => {
     const color = gridColor(power);
     const isExporting = power < -50;
     const isImporting = power > 50;
@@ -303,6 +308,11 @@ const GridCard = ({ power, voltage, frequency, dailyImport, dailyExport, status 
                     </span>
                 </div>
             </div>
+            {state != null && (
+                <div style={{ fontSize: 13, color: '#475569', marginBottom: 8 }}>
+                    {live ? (deyeStates[state] ?? `Код состояния: ${state}`) : 'Нет свежих данных о сети'}
+                </div>
+            )}
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginBottom: 14 }}>
                 <span style={{ fontSize: 28, fontWeight: 800, color, letterSpacing: '-0.02em' }}>{fmtInt(Math.abs(power))}</span>
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#94a3b8' }}>Вт</span>
@@ -317,10 +327,18 @@ const GridCard = ({ power, voltage, frequency, dailyImport, dailyExport, status 
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>Куплено кВт⋅ч</div>
                 </div>
                 <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#10b981' }}>{fmt(dailyExport, 1)}</div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: '#10b981' }}>{fmt(dailyExport, totalExport != null ? 2 : 1)}</div>
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>Продано кВт⋅ч</div>
                 </div>
             </div>
+            {(totalProduction != null || totalExport != null) && (
+                <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, marginTop: 12,
+                    display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8,
+                    fontSize: 13, color: '#475569' }}>
+                    {totalProduction != null && <span>Выработано всего <b>{fmt(totalProduction)} кВт·ч</b></span>}
+                    {totalExport != null && <span>Продано всего <b>{fmt(totalExport)} кВт·ч</b></span>}
+                </div>
+            )}
         </div>
     );
 };
@@ -659,7 +677,7 @@ const Dashboard = () => {
                     <StatCard
                         icon={TrendingUp}
                         label="Продано в сеть"
-                        value={fmt(grid.dailyExport, 1)}
+                        value={fmt(grid.dailyExport, grid.totalExport != null ? 2 : 1)}
                         unit="кВт·ч"
                         color="#10b981"
                         sub={`Частота: ${fmt(grid.frequency, 2)} Гц`}
@@ -676,7 +694,10 @@ const Dashboard = () => {
                         <GridCard
                             power={grid.power}
                             voltage={grid.voltage}
-                            frequency={grid.frequency}
+                            totalProduction={grid.totalProduction}
+                            totalExport={grid.totalExport}
+                            state={grid.state}
+                            live={live}
                             dailyImport={grid.dailyImport}
                             dailyExport={grid.dailyExport}
                         />

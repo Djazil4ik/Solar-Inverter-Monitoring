@@ -79,6 +79,8 @@ class InverterReader:
         registers_map = self.config.get('registers', {})
 
         for metric_name, info in registers_map.items():
+            if raw_registers.get(info["address"]) in info.get("invalid_values", ()):
+                continue
             if info.get("format") == "bitmask16":
                 word = raw_registers.get(info["address"])
                 if type(word) is int and 0 <= word <= 0xFFFF:
@@ -166,9 +168,11 @@ class InverterReader:
             scale: float,
             raw_offset: int = 0,
     ) -> float:
-        if reg_type in ("uint32", "int32"):
+        if reg_type in ("uint32", "int32", "uint32_lsw_first"):
             high = raw_registers.get(addr, 0)
             low = raw_registers.get(addr + 1, 0)
+            if reg_type == "uint32_lsw_first":
+                high, low = low, high
             value = (high << 16) | low
 
             if reg_type == "int32" and value >= 0x80000000:
