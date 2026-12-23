@@ -35,7 +35,7 @@ registers:
   battery_alarm_flags:         {address: 273, type: uint16, scale: 1}
   battery_voltage:             {address: 275, type: uint16, scale: 0.01}
   battery_current:             {address: 276, type: int16,  scale: 0.1}
-  battery_temp:                {address: 277, type: uint16, scale: 0.1}
+  battery_temp:                {address: 277, type: int16, scale: 0.1}
   battery_recommended_voltage: {address: 278, type: uint16, scale: 0.1}
   battery_soc:                 {address: 281, type: uint16, scale: 1}
   battery_soh:                 {address: 282, type: uint16, scale: 1}

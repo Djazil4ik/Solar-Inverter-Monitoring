@@ -388,3 +388,35 @@
     .equipment-details th:first-child { padding-left: 12px; }
     .equipment-details td:last-child, .equipment-details th:last-child { padding-right: 12px; }
 }
+
+/* Telegram supplies stable viewport dimensions and adjusts these insets live. */
+html.mini {
+    --mini-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    --mini-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
+    overscroll-behavior-y: contain;
+}
+.mini :is(#root, .dash, .dash-state, .mini-gate) {
+    min-height: var(--tg-viewport-stable-height, 100dvh);
+    height: auto;
+}
+.mini .dash, .mini .dash-state, .mini-gate {
+    padding-bottom: max(16px, var(--mini-bottom), env(safe-area-inset-bottom));
+    padding-inline: var(--tg-safe-area-inset-left, 0px) var(--tg-safe-area-inset-right, 0px);
+}
+.mini .dash-header, .mini .dash-state, .mini-gate {
+    padding-top: calc(12px + max(var(--mini-top), env(safe-area-inset-top)));
+}
+.mini .dash-header { gap: 10px; padding-bottom: 10px; }
+.mini .dash-select, .mini .dash-logout { min-height: 44px; font-size: 16px; }
+.mini-gate { display: grid; place-content: center; justify-items: center; gap: 16px; text-align: center; color: #334155; }
+.mini-gate h1 { font-size: 22px; font-weight: 750; }
+.mini-gate p { max-width: 32ch; margin-inline: 20px; }
+.mini-gate button { background: #0369a1; color: white; border-radius: 12px; padding: 12px 24px; }
+@media (max-width: 640px) {
+    .mini .dash { --dash-gutter: 12px; --dash-gap: 12px; --dash-card-gap: 10px; }
+    .mini .dash-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .mini .dash-select-wrap { grid-column: 1 / -1; min-width: 0; }
+    .mini .dash-status { justify-self: start; }
+    .mini .dash-title { font-size: 15px; }
+    .mini .dash-chart-body--power { height: clamp(200px, 34dvh, 300px); }
+}

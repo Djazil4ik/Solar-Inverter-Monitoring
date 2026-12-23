@@ -5,7 +5,11 @@ import Login from './components/Login';
 import DeyeSolarMonitor from './components/Dashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 
+import MiniApp from './components/MiniApp';
+import { mini } from './services/mini';
+
 function App() {
+  if (mini) return <BrowserRouter><MiniApp /></BrowserRouter>;
   return (
     <BrowserRouter>
       <Routes>

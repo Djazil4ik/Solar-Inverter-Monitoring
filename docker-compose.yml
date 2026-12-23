@@ -5,16 +5,20 @@ services:
     restart: always
     env_file:
       - ./backend/.env
-    environment:
-      POSTGRES_DB: ${DB_NAME:?Set DB_NAME in backend/.env}
-      POSTGRES_USER: ${DB_USER:?Set DB_USER in backend/.env}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}
+    # Expand inside the container, after env_file is loaded.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export POSTGRES_DB="$${DB_NAME:?Set DB_NAME in backend/.env}"
+        export POSTGRES_USER="$${DB_USER:?Set DB_USER in backend/.env}"
+        export POSTGRES_PASSWORD="$${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}"
+        exec docker-entrypoint.sh postgres
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
       - timescaledb_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:?Set DB_USER in backend/.env} -d ${DB_NAME:?Set DB_NAME in backend/.env}"]
+      test: ["CMD-SHELL", 'pg_isready -U "$$DB_USER" -d "$$DB_NAME"']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -76,6 +80,28 @@ services:
     volumes:
       - ./backend:/app
     command: python manage.py run_polling
+
+  telegram:
+    build:
+      context: ./backend
+      dockerfile: ../backend.Dockerfile
+    container_name: inverter_telegram
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+    command: python manage.py run_telegram
 
   frontend:
     build:

@@ -1,9 +1,14 @@
+import { accessToken, mini, endSession } from './mini';
 import axios from 'axios';
 
 const api = axios.create({ baseURL: '/api' });
 let pendingRefresh;
 
 export function refreshAccess(rejectedToken) {
+    if (mini) {
+        endSession();
+        return Promise.reject(new Error('Mini App session expired'));
+    }
     const current = localStorage.getItem('access_token');
     if (current && current !== rejectedToken) return Promise.resolve(current);
     if (pendingRefresh) return pendingRefresh;
@@ -37,7 +42,7 @@ export function refreshAccess(rejectedToken) {
 }
 
 api.interceptors.request.use(config => {
-    const token = localStorage.getItem('access_token');
+    const token = accessToken();
     if (token) config.headers.Authorization = `Bearer ${token}`;
     return config;
 });

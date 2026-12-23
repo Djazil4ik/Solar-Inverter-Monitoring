@@ -1,7 +1,7 @@
-"""Inverter and BMS bit transitions and durable events for a future Telegram worker."""
+"""Inverter and BMS bit transitions and durable events for the Telegram worker."""
 from django.db import close_old_connections, transaction
 
-from .models import DiagnosticEvent, Inverter
+from .models import DiagnosticEvent, Inverter, TelegramDelivery, TelegramSubscription
 
 DEYE_WORDS = {f'deye_flags_{addr}': addr for addr in range(101, 107)}
 SOURCES = {
@@ -36,13 +36,14 @@ def record(inverter_id, metrics, observed_at):
     close_old_connections()
     try:
         with transaction.atomic():
-            Inverter.objects.select_for_update().get(pk=inverter_id)
+            inverter = Inverter.objects.select_for_update().get(pk=inverter_id)
             events = DiagnosticEvent.objects.filter(inverter_id=inverter_id)
             latest = events.first()
             if latest and observed_at <= latest.observed_at:
                 return latest.pk
             revision = latest.pk if latest else 0
             opened = {(e.source, e.bit): e for e in active(events)}
+            created = []
             for source, word in words.items():
                 for bit in range(16):
                     opening = opened.get((source, bit))
@@ -52,6 +53,20 @@ def record(inverter_id, metrics, observed_at):
                         inverter_id=inverter_id, source=source, bit=bit,
                         observed_at=observed_at, opening=opening,
                     ).pk
+                    created.append((revision, SOURCES[source], opening is not None))
+            if created and inverter.is_active:
+                subscribers = TelegramSubscription.objects.select_for_update().filter(
+                    user_id=inverter.user_id, user__is_active=True, linked_at__lte=observed_at,
+                    telegram_id__gt=0,
+                ).order_by('pk')
+                snapshot = {key: metrics[key] for key in (
+                    'battery_soc', 'battery_temp', 'battery_voltage', 'inverter_temp',
+                ) if key in metrics}
+                TelegramDelivery.objects.bulk_create([
+                    TelegramDelivery(event_id=pk, subscription=sub, snapshot=snapshot)
+                    for sub in subscribers for pk, severity, recovered in created
+                    if sub.accepts(severity, recovered)
+                ])
             return revision
     finally:
         close_old_connections()

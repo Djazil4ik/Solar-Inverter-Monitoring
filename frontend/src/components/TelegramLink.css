@@ -1,0 +1,25 @@
+.tg-toggle, .tg-dialog button, .tg-dialog a {
+    border: 0;
+    border-radius: 9px;
+    padding: 9px 12px;
+    background: #e0f2fe;
+    color: #075985;
+    cursor: pointer;
+    font: 600 13px system-ui;
+}
+.tg-dialog {
+    margin: auto;
+    width: min(400px, 92vw);
+    padding: 24px;
+    border: none;
+    border-radius: 18px;
+    color: #1e293b;
+    background: white;
+}
+.tg-dialog::backdrop { background: #0f172a70; }
+.tg-dialog h2 { font-size: 20px; }
+.tg-dialog p { margin: 16px 0; font-size: 14px; line-height: 1.5; }
+.tg-dialog button.tg-close { float: right; font-size: 18px; padding: 3px 10px; }
+.tg-dialog a { display: block; text-align: center; background: #0369a1; color: white; }
+.tg-dialog [role="alert"] { color: #b91c1c; }
+.tg-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 16px; }

@@ -74,3 +74,41 @@ class DiagnosticEvent(models.Model):
             models.Index(fields=['id'], condition=models.Q(telegram_sent_at__isnull=True),
                          name='diag_telegram_pending'),
         ]
+
+
+class TelegramLink(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    digest = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+
+
+class TelegramSubscription(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    telegram_id = models.PositiveBigIntegerField(unique=True)
+    linked_at = models.DateTimeField(auto_now_add=True)
+    notify_fault = models.BooleanField(default=True)
+    notify_warning = models.BooleanField(default=True)
+    notify_recovery = models.BooleanField(default=True)
+
+    def accepts(self, severity, recovered):
+        enabled = self.notify_warning if severity == 'warning' else self.notify_fault
+        return enabled and (not recovered or self.notify_recovery)
+
+
+class TelegramDelivery(models.Model):
+    event = models.ForeignKey(DiagnosticEvent, on_delete=models.CASCADE)
+    subscription = models.ForeignKey(TelegramSubscription, on_delete=models.CASCADE)
+    snapshot = models.JSONField(default=dict)
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt = models.DateTimeField(default=timezone.now)
+    sent_at = models.DateTimeField(null=True)
+    cancelled = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['event', 'subscription'], name='telegram_once_per_recipient'),
+        ]
+        indexes = [
+            models.Index(fields=['next_attempt'], condition=models.Q(sent_at__isnull=True, cancelled=False),
+                         name='telegram_due'),
+        ]

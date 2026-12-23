@@ -1,5 +1,6 @@
 # monitoring/consumers.py
 import asyncio
+import time
 import logging
 
 from channels.db import database_sync_to_async
@@ -9,6 +10,7 @@ from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import AccessToken
 
 from monitoring.models import Inverter
+from monitoring.mini_auth import linked
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +65,12 @@ class InverterConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=CLOSE_UNAUTHORIZED)
             return
 
-        user_id = self._user_id_from_token(content.get('token'))
-        if user_id is None:
+        token = self._access_token(content.get('token'))
+        user_id = token.get(api_settings.USER_ID_CLAIM) if token else None
+        self.binding = token.get('telegram_subscription') if token else None
+        self.owner = user_id
+        self.expires = token['exp'] if token else 0
+        if user_id is None or not await self._valid_binding():
             await self.close(code=CLOSE_UNAUTHORIZED)
             return
 
@@ -87,12 +93,20 @@ class InverterConsumer(AsyncJsonWebsocketConsumer):
 
     async def inverter_data(self, event):
         """Called by run_polling via channel_layer.group_send(..., {"type": "inverter_data", ...})."""
+        if not await self._valid_binding():
+            await self.close(code=CLOSE_UNAUTHORIZED)
+            return
         await self.send_json({'data': event['data']})
 
     # ------------------------------------------------------------------ #
 
+    async def _valid_binding(self):
+        if self.binding is None:
+            return True
+        return self.expires > time.time() and await database_sync_to_async(linked)(self.binding, self.owner)
+
     @staticmethod
-    def _user_id_from_token(raw_token):
+    def _access_token(raw_token):
         if not raw_token or not isinstance(raw_token, str):
             return None
         try:
@@ -100,7 +114,7 @@ class InverterConsumer(AsyncJsonWebsocketConsumer):
             token = AccessToken(raw_token)
         except TokenError:
             return None
-        return token.get(api_settings.USER_ID_CLAIM)
+        return token
 
     @database_sync_to_async
     def _owns_inverter(self, user_id, inverter_id):

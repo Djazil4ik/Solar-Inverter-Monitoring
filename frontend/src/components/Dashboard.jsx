@@ -27,6 +27,8 @@ import {
     RefreshCw, LogOut, TrendingUp, TrendingDown, Minus,
     ChevronDown, AlertTriangle
 } from 'lucide-react';
+import { mini, webApp, endSession } from '../services/mini';
+import TelegramLink from './TelegramLink';
 import api from '../services/api';
 import { subscribe } from '../services/telemetry';
 import './Dashboard.css';
@@ -519,6 +521,11 @@ const Dashboard = () => {
     }, [selected, acceptReading]);
 
     const handleLogout = () => {
+        if (mini) {
+            endSession();
+            webApp.close();
+            return;
+        }
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
         navigate('/login');
@@ -611,6 +618,7 @@ const Dashboard = () => {
                         {live ? 'LIVE' : wsStatus === 'forbidden' ? 'НЕТ ДОСТУПА' : streamLost ? 'НЕТ СВЯЗИ' : fresh ? 'СИНХРОНИЗАЦИЯ' : 'OFFLINE'}
                     </div>
 
+                    {!mini && <TelegramLink />}
                     {/* Logout */}
                     <button
                         className="dash-logout"
@@ -625,7 +633,7 @@ const Dashboard = () => {
                         onMouseLeave={e => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b'; e.currentTarget.style.borderColor = '#e2e8f0'; }}
                     >
                         <LogOut size={14} />
-                        Выйти
+                        {mini ? 'Закрыть' : 'Выйти'}
                     </button>
                 </div>
             </header>

@@ -1,3 +1,4 @@
+import { accessToken, mini } from './mini';
 import { refreshAccess } from './api';
 
 export function subscribe(id, onData, onStatus, onResume) {
@@ -22,7 +23,7 @@ export function subscribe(id, onData, onStatus, onResume) {
                 await refreshAccess(rejected);
                 needsRefresh = false;
             } catch {
-                if (localStorage.getItem('refresh_token')) schedule();
+                if (!mini && localStorage.getItem('refresh_token')) schedule();
                 return;
             }
         }
@@ -33,7 +34,7 @@ export function subscribe(id, onData, onStatus, onResume) {
         ws.onopen = () => {
             clearTimeout(watchdog);
             if (stopped) return;
-            rejected = localStorage.getItem('access_token');
+            rejected = accessToken();
             ws.send(JSON.stringify({ type: 'auth', token: rejected }));
         };
         ws.onmessage = event => {
