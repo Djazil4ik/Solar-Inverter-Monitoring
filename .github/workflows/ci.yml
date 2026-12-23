@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -83,6 +83,27 @@ jobs:
         run: |
           python3 .github/scripts/smoke.py
 
+      - name: Export the exact images tested above
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          docker image inspect --format '{{.Id}}' "$BACKEND_IMAGE" > backend.id
+          docker image inspect --format '{{.Id}}' "$FRONTEND_IMAGE" > frontend.id
+          docker save -o images.tar "$BACKEND_IMAGE" "$FRONTEND_IMAGE"
+
+      - name: Pass verified images to the publishing job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-images-${{ github.sha }}
+          path: |
+            images.tar
+            backend.id
+            frontend.id
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 1
+
       - name: Show container diagnostics on failure
         if: failure()
         run: |
@@ -95,3 +116,45 @@ jobs:
           if [[ "$COMPOSE_PROJECT_NAME" == solar-ci-* && -f "$COMPOSE_FILE" && -n "${DB_PASSWORD:-}" ]]; then
             docker compose down --volumes --remove-orphans --timeout 15
           fi
+
+  publish:
+    name: Publish verified images to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-images-${{ github.sha }}
+      - name: Load images and verify their IDs before login
+        run: |
+          docker load --input images.tar
+          for service in backend frontend; do
+            image="solar-monitoring-$service:ci-$GITHUB_SHA"
+            test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat "$service.id")"
+          done
+      - name: Push commit tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in backend frontend; do
+            target="ghcr.io/${GITHUB_REPOSITORY,,}-$service:sha-$GITHUB_SHA"
+            docker tag "solar-monitoring-$service:ci-$GITHUB_SHA" "$target"
+            docker push "$target"
+            echo "- \`$target\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  deploy:
+    needs: publish
+    if: github.ref == 'refs/heads/master' && vars.SOLAR_AUTO_DEPLOY == 'true'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/deploy.yml
