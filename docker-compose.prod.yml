@@ -1,0 +1,117 @@
+name: solar-production
+
+x-env: &app-env
+  DJANGO_SETTINGS_MODULE: core.production
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+  PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST}
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:?Set DB_NAME}
+  DB_USER: ${DB_USER:?Set DB_USER}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+
+x-runtime: &runtime
+  image: ${BACKEND_IMAGE:-solar-monitoring-backend:local}
+  environment: *app-env
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    image: timescale/timescaledb@sha256:d8336a5c9cc49bdbf1e935234e8c87ab64b6d6d195fd2ecedff7b00185557631
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  redis:
+    image: redis@sha256:e7723ff73d963f5cc6d9c4643ea3d989527a402a319239054e9472a7fb9219a2
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync everysec
+    volumes:
+      - cache:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    <<: *runtime
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-ec", "python manage.py migrate --noinput && python manage.py collectstatic --noinput"]
+    volumes:
+      - static:/srv/static
+
+  backend:
+    <<: *runtime
+    build:
+      context: ./backend
+      dockerfile: ../backend.Dockerfile
+      target: production
+    environment:
+      <<: *app-env
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+  poller:
+    <<: *runtime
+    command: python manage.py run_polling
+    stop_grace_period: 45s
+
+  telegram:
+    <<: *runtime
+    profiles: [telegram]
+    environment:
+      <<: *app-env
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    command: python manage.py run_telegram
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-solar-monitoring-frontend:local}
+    build:
+      context: ./frontend
+      dockerfile: ../frontend.Dockerfile
+      target: production
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8088}:8080"
+    volumes:
+      - static:/srv/static:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  database:
+  cache:
+  static:

@@ -20,6 +20,8 @@ The React dashboard shows live power, 12 hours of minute readings, seven days of
 
 Playwright captured the actual UI with simulated readings and fictitious serial numbers. The Mini App preview emulates the Telegram WebView without the native chat interface.
 
+See [Production layout](deploy/README.md) for the separate Nginx stack.
+
 ## Quick start
 
 Use Docker Compose v2 or later. The poller container needs a network route to each logger.
@@ -119,7 +121,7 @@ docker compose exec backend python manage.py test monitoring
 docker compose exec frontend npm run build
 ~~~
 
-Run `docker compose up -d` after changing container environment variables. A restart alone keeps the existing container configuration. The supplied Compose file uses Vite and bind mounts for development. Before public deployment, use a production frontend build, disable Django debug mode, restrict allowed hosts, keep PostgreSQL and Redis on loopback and back up your database. The Telegram SDK loads from telegram.org.
+Run `docker compose up -d` after changing container environment variables. A restart alone keeps the existing container configuration. The default Compose file uses Vite and bind mounts for development. The [production stack](deploy/README.md) serves the compiled SPA through Nginx. Before public deployment, use a production frontend build, disable Django debug mode, restrict allowed hosts, keep PostgreSQL and Redis on loopback and back up your database. The Telegram SDK loads from telegram.org.
 
 The register maps are community-maintained and firmware-specific. This project is independent of Deye, DAH Solar and Solarman.
 

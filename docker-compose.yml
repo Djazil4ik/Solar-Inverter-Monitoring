@@ -37,6 +37,7 @@ services:
     build:
       context: ./backend
       dockerfile: ../backend.Dockerfile
+      target: development
     container_name: inverter_backend
     restart: always
     env_file:
@@ -63,6 +64,7 @@ services:
     build:
       context: ./backend
       dockerfile: ../backend.Dockerfile
+      target: development
     container_name: inverter_poller
     restart: always
     env_file:
@@ -85,6 +87,7 @@ services:
     build:
       context: ./backend
       dockerfile: ../backend.Dockerfile
+      target: development
     container_name: inverter_telegram
     restart: unless-stopped
     env_file:
@@ -107,6 +110,7 @@ services:
     build:
       context: ./frontend
       dockerfile: ../frontend.Dockerfile
+      target: development
     container_name: inverter_frontend
     restart: always
     ports:

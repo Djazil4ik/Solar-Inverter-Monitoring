@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml
+      COMPOSE_PROJECT_NAME: solar-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      BACKEND_IMAGE: solar-monitoring-backend:ci-${{ github.sha }}
+      FRONTEND_IMAGE: solar-monitoring-frontend:ci-${{ github.sha }}
+      PUBLIC_HOST: localhost
+      HTTP_PORT: "18089"
+      DB_NAME: solar_ci
+      DB_USER: solar_ci
+      TELEGRAM_BOT_TOKEN: ""
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Generate disposable credentials
+        run: |
+          {
+            echo "DJANGO_SECRET_KEY=$(openssl rand -hex 48)"
+            echo "DB_PASSWORD=$(openssl rand -hex 32)"
+          } >> "$GITHUB_ENV"
+
+      - name: Validate Compose and fetch TimescaleDB and Redis
+        run: |
+          docker compose --profile telegram config --quiet
+          docker compose pull db redis
+
+      - name: Build Python runtime
+        run: docker compose build backend
+
+      - name: Build React and Nginx image (npm ci and npm run build)
+        run: docker compose build frontend
+
+      - name: Start production stack with fresh migrations and collectstatic
+        run: |
+          docker compose up --detach --no-build --pull never --wait --wait-timeout 150
+          docker compose ps --all
+          docker compose exec -T frontend nginx -t
+          docker compose exec -T poller python manage.py run_polling --help > /dev/null
+          docker compose exec -T backend python manage.py run_telegram --help > /dev/null
+
+      - name: Check Python dependencies, Django and migrations
+        run: |
+          docker compose exec -T backend python -m pip --no-cache-dir check
+          docker compose exec -T backend python manage.py check --fail-level WARNING
+          docker compose exec -T backend python manage.py check --deploy
+          docker compose exec -T backend python manage.py makemigrations --check --dry-run
+          docker compose exec -T backend python manage.py migrate --check
+          docker compose exec -T db psql -U "$DB_USER" -d "$DB_NAME" -Atc \
+            "SELECT hypertable_name FROM timescaledb_information.hypertables" | grep -Fx monitoring_inverterdata
+
+      # The unit tests use HTTP requests. Production HTTPS behavior is checked below.
+      - name: Run monitoring tests on TimescaleDB
+        run: |
+          docker compose exec -T -e CORS_ALLOWED_ORIGINS=https://localhost backend \
+            python manage.py test monitoring --settings=core.settings --noinput
+
+      - name: Verify health, SPA assets, admin static files and API authentication
+        run: |
+          python3 .github/scripts/smoke.py
+
+      - name: Show container diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 80
+
+      - name: Remove isolated stack and volumes
+        if: always()
+        run: |
+          if [[ "$COMPOSE_PROJECT_NAME" == solar-ci-* && -f "$COMPOSE_FILE" && -n "${DB_PASSWORD:-}" ]]; then
+            docker compose down --volumes --remove-orphans --timeout 15
+          fi

@@ -33,3 +33,4 @@ test_inverters.py
 __pycache__/*
 *.pyc
 .env
+.env.production

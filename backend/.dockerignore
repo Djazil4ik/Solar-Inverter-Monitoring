@@ -6,3 +6,4 @@ __pycache__/
 **/*.pyc
 registers_*.txt
 *.sqlite3
+staticfiles/
