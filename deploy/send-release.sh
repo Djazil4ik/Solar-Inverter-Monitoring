@@ -5,8 +5,17 @@ umask 077
 for key in SSH_PRIVATE_KEY SSH_KNOWN_HOSTS SSH_HOST SSH_USER GH_TOKEN; do
   if [[ -z ${!key:-} ]]; then echo "Missing $key" >&2; exit 1; fi
 done
-[[ $SSH_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ && $SSH_USER =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]]
-[[ $GITHUB_SHA =~ ^[a-f0-9]{40}$ && $GITHUB_REF == refs/heads/master ]]
+# A pasted single-line secret can include surrounding whitespace or CRLF.
+for key in SSH_HOST SSH_USER; do
+  value=${!key}
+  value=${value#"${value%%[![:space:]]*}"}
+  printf -v "$key" '%s' "${value%"${value##*[![:space:]]}"}"
+done
+[[ $SSH_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]] || { echo "Invalid SSH_HOST" >&2; exit 1; }
+[[ $SSH_USER =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] || { echo "Invalid SSH_USER" >&2; exit 1; }
+[[ $GITHUB_SHA =~ ^[a-f0-9]{40}$ && $GITHUB_REF == refs/heads/master ]] || {
+  echo "Invalid deployment revision or ref" >&2; exit 1;
+}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$tmp/key"
