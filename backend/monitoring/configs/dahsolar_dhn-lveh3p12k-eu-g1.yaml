@@ -11,8 +11,9 @@ register_blocks:
   - {start: 300, quantity: 20, function: holding}  # Three sets of phase voltages
   - {start: 320, quantity: 20, function: holding}  # Inverter grid power
   - {start: 340, quantity: 30, function: holding}  # Frequency, temperature, load
-  - {start: 480, quantity: 20, function: holding}  # Legacy energy reads, keep order
-  - {start: 500, quantity: 20, function: holding}
+  # DSP 0122 / ARM F551: read four complete 5-word groups together.
+  # A read starting at 500 can return stale words beyond 504.
+  - {start: 485, quantity: 20, function: holding}
 
 ui:
   pv_strings: [pv1]
@@ -63,13 +64,14 @@ registers:
   inverter_temp:  {address: 368, type: uint16, scale: 0.1}
   load_power:     {address: 369, type: int16, scale: -1.0}
 
-  # Legacy offsets and scales pending daylight validation against SOLARMAN.
-  daily_production:         {address: 480, type: uint16, scale: 0.01}
-  daily_import:             {address: 485, type: uint16, scale: 0.01}
-  total_energy_buy:         {address: 488, type: uint16, scale: 1.0}
-  total_energy_sell:        {address: 493, type: uint16, scale: 1.0}
+  # Lifetime counters verified against SOLARMAN. Legacy daily fields still
+  # disagree with SOLARMAN and need a day-boundary trace.
+  daily_production:         {address: 485, type: uint16, scale: 0.01}
+  daily_import:             {address: 490, type: uint16, scale: 0.01}
+  total_energy_buy:         {address: 493, type: uint16, scale: 1.0}
+  total_energy_sell:        {address: 498, type: uint16, scale: 1.0}
   total_consumption_energy: {address: 503, type: uint16, scale: 1.0}
-  daily_export:             {address: 510, type: uint16, scale: 0.01}
+  daily_export:             {address: 495, type: uint16, scale: 0.01}
 
 grid_total_power_sources: [*p1, *p2, *p3]
 

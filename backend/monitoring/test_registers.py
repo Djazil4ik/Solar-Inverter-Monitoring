@@ -71,17 +71,25 @@ class RegisterTests(TestCase):
         self.assertEqual(data['grid_power'], -8611)
         self.assertEqual(data['load_power'], 373)
 
-    def test_dah_only_pv1_and_legacy_energy_blocks(self):
-        device = reader(DAH, {284: 5650, 285: 17, 288: 146, 488: 290, 493: 8818, 503: 232})
+    def test_dah_only_pv1_and_aligned_energy_block(self):
+        device = reader(DAH, {284: 5650, 285: 17, 288: 146, 493: 290, 498: 8818, 503: 232})
         data = device.read_all()
         self.assertEqual(data['pv1_power'], 96.1)
         self.assertEqual(data['pv_total_power'], 146)
         self.assertNotIn('pv2_power', data)
         calls = device.connection.client.read_holding_registers.call_args_list
-        self.assertEqual([(c.kwargs['register_addr'], c.kwargs['quantity']) for c in calls[-2:]],
-                         [(480, 20), (500, 20)])
+        self.assertEqual([(c.kwargs['register_addr'], c.kwargs['quantity']) for c in calls if c.kwargs['register_addr'] >= 480],
+                         [(485, 20)])
         self.assertEqual([data[k] for k in ('total_energy_buy', 'total_energy_sell',
                                             'total_consumption_energy')], [290, 8818, 232])
+
+    def test_dah_live_energy_snapshot(self):
+        words = [106, 171, 0, 19665, 0, 7, 28, 0, 291, 0,
+                 101, 166, 0, 8823, 0, 5, 16, 0, 234, 0]
+        data = reader(DAH, dict(enumerate(words, 485))).read_all()
+        self.assertEqual(data['total_energy_buy'], 291)
+        self.assertEqual(data['total_energy_sell'], 8823)
+        self.assertEqual(data['total_consumption_energy'], 234)
 
     def test_deye5_unsigned_export_and_only_pv2(self):
         for raw, watts in [(0, 0), (32767, 3276.7), (32768, 3276.8), (53226, 5322.6)]:
