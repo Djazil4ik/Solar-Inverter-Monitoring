@@ -15,6 +15,13 @@ unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
 ssh-keygen -F "$SSH_HOST" -f "$tmp/known_hosts" >/dev/null || {
   echo "No pinned SSH key for the deployment host" >&2; exit 1;
 }
+curl --fail --silent --show-error --location --retry 3 \
+  https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64 \
+  --output "$RUNNER_TEMP/cloudflared"
+echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $RUNNER_TEMP/cloudflared" | sha256sum --check
+chmod 755 "$RUNNER_TEMP/cloudflared"
+"$RUNNER_TEMP/cloudflared" --version
+
 export DOCKER_CONFIG="$tmp/docker"
 mkdir "$DOCKER_CONFIG"
 printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
