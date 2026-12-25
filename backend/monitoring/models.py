@@ -17,6 +17,16 @@ class Inverter(models.Model):
     def __str__(self):
         return f"{self.name} [{self.config_name}] - {self.serial_number}"
 
+
+class DahEnergyState(models.Model):
+    """Last accepted sample, independent of minute flushes and Redis TTL."""
+    inverter = models.OneToOneField(Inverter, on_delete=models.CASCADE)
+    timestamp = models.DateTimeField()
+    counters = models.JSONField()
+    totals = models.JSONField()
+    quality = models.CharField(max_length=12)
+
+
 class InverterData(models.Model):
     inverter = models.ForeignKey(Inverter, on_delete=models.CASCADE)
     timestamp = models.DateTimeField(default=timezone.now, editable=False)

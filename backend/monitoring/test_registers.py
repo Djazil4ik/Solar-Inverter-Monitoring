@@ -41,7 +41,11 @@ class RegisterTests(TestCase):
                     self.assertIn(string['voltage_addr'], covered)
                     self.assertIn(string['current_addr'], covered)
                 self.assertEqual(set(cfg['ui']['pv_strings']), set(cfg['pv_strings']))
-                self.assertTrue(set(cfg['database_mapping'].values()) <= reader(model, {}).read_all().keys())
+                decoded = reader(model, {}).read_all()
+                if model == DAH:
+                    self.assertNotIn('daily_production', decoded)
+                    decoded['daily_production'] = 0  # calculated after the timestamp is known
+                self.assertTrue(set(cfg['database_mapping'].values()) <= decoded.keys())
 
     def test_dah_firmware_and_bms(self):
         data = reader(DAH, {
@@ -87,6 +91,7 @@ class RegisterTests(TestCase):
         words = [106, 171, 0, 19665, 0, 7, 28, 0, 291, 0,
                  101, 166, 0, 8823, 0, 5, 16, 0, 234, 0]
         data = reader(DAH, dict(enumerate(words, 485))).read_all()
+        self.assertEqual(data['production_counter'], 19665)
         self.assertEqual(data['total_energy_buy'], 291)
         self.assertEqual(data['total_energy_sell'], 8823)
         self.assertEqual(data['total_consumption_energy'], 234)

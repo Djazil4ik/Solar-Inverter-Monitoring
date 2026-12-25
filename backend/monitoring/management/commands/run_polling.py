@@ -9,10 +9,10 @@ from asgiref.sync import sync_to_async
 from channels.layers import get_channel_layer
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.db import close_old_connections, transaction
+from django.db import DatabaseError, close_old_connections, transaction
 from django.utils import timezone
 
-from monitoring import diagnostics, telemetry
+from monitoring import dah_energy, diagnostics, telemetry
 
 from monitoring.inverter_reader import InverterConnection, InverterReader
 from monitoring.models import Inverter, InverterData
@@ -180,6 +180,14 @@ class Command(BaseCommand):
             return
 
         now = timezone.now()
+        if inv.config_name == dah_energy.CONFIG:
+            try:
+                data.update(await sync_to_async(dah_energy.daily_totals)(inv.pk, now, data))
+            except DatabaseError:
+                # Keep live power and alarms available. The next valid reading
+                # spans the gap because its counters are cumulative.
+                logger.exception('DAH daily energy unavailable for inverter %s', inv.pk)
+                await sync_to_async(close_old_connections)()
         minute = now.replace(second=0, microsecond=0)
         key = (inv.id, minute)
         samples, _ = self.buckets.setdefault(key, ({}, mapping))

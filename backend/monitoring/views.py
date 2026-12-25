@@ -8,7 +8,7 @@ from django.db.models.functions import Cast, TruncDate
 from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 
-from . import diagnostics, telemetry
+from . import dah_energy, diagnostics, telemetry
 from .models import Inverter, InverterData
 from .serializers import InverterSerializer, InverterDataSerializer
 
@@ -96,16 +96,23 @@ class InverterViewSet(viewsets.ModelViewSet):
             hour=0, minute=0, second=0, microsecond=0)
         since = start_of_today - timedelta(days=days - 1)
 
+        history = InverterData.objects.filter(inverter=inverter, timestamp__gte=since)
+        consumption_key = 'total_consumption_energy'
+        if inverter.config_name == dah_energy.CONFIG:
+            # Pre-upgrade DAH rows contain unrelated scaled counters. They must
+            # not win MAX on the transition day or appear as valid daily stats.
+            history = history.filter(raw_metrics__has_key='daily_quality')
+            consumption_key = 'daily_consumption'
+
         rows = (
-            InverterData.objects
-            .filter(inverter=inverter, timestamp__gte=since)
+            history
             .annotate(day=TruncDate('timestamp'))
             .values('day')
             .annotate(
                 production=Max('daily_production'),
                 imported=_json_max('daily_import'),
                 exported=_json_max('daily_export'),
-                consumption=_json_max('total_consumption_energy'),
+                consumption=_json_max(consumption_key),
             )
             # explicit: overrides Meta.ordering, which would break GROUP BY
             .order_by('-day')
