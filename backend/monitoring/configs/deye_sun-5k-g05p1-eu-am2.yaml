@@ -30,8 +30,8 @@ pv_strings:
 
 registers:
   inverter_state: {address: 59, type: uint16}
-  daily_production: {address: 60, type: uint16, scale: 0.1}
-  total_production: {address: 63, type: uint32_lsw_first, scale: 0.1}
+  daily_production: {address: 60, invalid_values: [0xFFFF], type: uint16, scale: 0.1}
+  total_production: {address: 63, invalid_values: [0xFFFFFFFF], type: uint32_lsw_first, scale: 0.1}
   grid_voltage: {address: 73, type: uint16, scale: 0.1}
   grid_current: {address: 76, type: uint16, scale: 0.1}
   grid_frequency: {address: 79, type: uint16, scale: 0.01}
@@ -42,8 +42,8 @@ registers:
   pv_total_power: {address: 86, type: uint32_lsw_first, scale: 0.1}
   # No local load or verified export meter. Estimate export from generation.
   grid_power: {address: 86, type: uint32_lsw_first, scale: -0.1}
-  daily_export: {address: 200, type: uint16, scale: 0.01}
-  total_export: {address: 201, type: uint32_lsw_first, scale: 0.1}
+  daily_export: {address: 200, invalid_values: [0xFFFF], type: uint16, scale: 0.01}
+  total_export: {address: 201, invalid_values: [0xFFFFFFFF], type: uint32_lsw_first, scale: 0.1}
   # SOLARMAN DC-AC temperature. Zero means unavailable on this unit.
   inverter_temp: {address: 90, invalid_values: [0], type: int16, raw_offset: 1000, scale: 0.1}
 

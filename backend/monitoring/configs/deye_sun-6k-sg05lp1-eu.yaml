@@ -49,8 +49,12 @@ registers:
   battery_temp:  {address: 182, type: uint16, raw_offset: 1000, scale: 0.1}
 
   # --- PV ---
+  # 60 is net inverter energy and can be negative at night.
+  # 108 and 96..97 count PV generation, including energy used on site.
+  total_production: {address: 96, type: uint32_lsw_first, scale: 0.1, invalid_values: [0xFFFFFFFF]}
   daily_production:
-    address: 60
+    address: 108
+    invalid_values: [0xFFFF]
     type: uint16
     scale: 0.1
 
@@ -93,16 +97,19 @@ registers:
 
   daily_import:
     address: 76
+    invalid_values: [0xFFFF]
     type: uint16
     scale: 0.1
 
   daily_export:
     address: 77
+    invalid_values: [0xFFFF]
     type: uint16
     scale: 0.1
 
-  total_consumption_energy:
+  daily_consumption:
     address: 84
+    invalid_values: [0xFFFF]
     type: uint16
     scale: 0.1
 

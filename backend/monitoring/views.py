@@ -8,7 +8,7 @@ from django.db.models.functions import Cast, TruncDate
 from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 
-from . import dah_energy, diagnostics, telemetry
+from . import dah_energy, deye_energy, diagnostics, telemetry
 from .models import Inverter, InverterData
 from .serializers import InverterSerializer, InverterDataSerializer
 
@@ -80,8 +80,8 @@ class InverterViewSet(viewsets.ModelViewSet):
         (the frontend reverses the list to get chronological order).
 
         Built directly from InverterData, no EnergyStats table and no Celery.
-        The inverter's daily counters grow during the day and reset at midnight,
-        so the per-day MAX is the day's total.
+        Deye devices can still report yesterday's totals after midnight
+        or on startup. Use the last valid daily reading for these models.
         """
         inverter = self.get_object()
         try:
@@ -104,19 +104,22 @@ class InverterViewSet(viewsets.ModelViewSet):
             history = history.filter(raw_metrics__has_key='daily_quality')
             consumption_key = 'daily_consumption'
 
-        rows = (
-            history
-            .annotate(day=TruncDate('timestamp'))
-            .values('day')
-            .annotate(
-                production=Max('daily_production'),
-                imported=_json_max('daily_import'),
-                exported=_json_max('daily_export'),
-                consumption=_json_max(consumption_key),
+        if inverter.config_name in (deye_energy.STRING, deye_energy.HYBRID):
+            rows = deye_energy.daily_rows(history, inverter.config_name)
+        else:
+            rows = (
+                history
+                .annotate(day=TruncDate('timestamp'))
+                .values('day')
+                .annotate(
+                    production=Max('daily_production'),
+                    imported=_json_max('daily_import'),
+                    exported=_json_max('daily_export'),
+                    consumption=_json_max(consumption_key),
+                )
+                # explicit: overrides Meta.ordering, which would break GROUP BY
+                .order_by('-day')
             )
-            # explicit: overrides Meta.ordering, which would break GROUP BY
-            .order_by('-day')
-        )
 
         return Response([
             {
