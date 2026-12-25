@@ -60,6 +60,9 @@ function flatToChartPoint(item) {
 
 function normalizeMetrics(input) {
     const m = { ...(input?.raw_metrics || {}), ...input };
+    // Offline REST rows include a default battery_soc of 0 even on grid-only
+    // inverters. Only the original reading can establish battery presence.
+    const reading = input?.raw_metrics ?? input;
     const pvStrings = {};
 
     for (const [key, value] of Object.entries(m)) {
@@ -82,7 +85,7 @@ function normalizeMetrics(input) {
             strings: pvStrings,
         },
         battery: {
-            exists: "battery_soc" in m || "battery_voltage" in m,
+            exists: reading?.battery_soc != null || reading?.battery_voltage != null,
             soc: m.battery_soc ?? 0,
             soh: m.battery_soh,
             temp: m.battery_temp,
